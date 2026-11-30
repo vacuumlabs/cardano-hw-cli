@@ -1,4 +1,5 @@
 /* eslint-disable no-console */
+import {ready} from '@laceio/cardano/crypto'
 import {CommandType} from './command-parser/argTypes'
 import {parse} from './command-parser/commandParser'
 import {parseAppVersion} from './command-parser/parsers'
@@ -7,6 +8,7 @@ import {Errors, ExitCode} from './errors'
 import {transformTx, validateTx} from './transaction/transactionValidation'
 
 const executeCommand = async (): Promise<ExitCode> => {
+  await ready()
   const {parser, parsedArgs} = parse(process.argv)
   if (!Object.values(CommandType).includes(parsedArgs.command)) {
     parser.print_help()

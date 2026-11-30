@@ -15,7 +15,6 @@ import {
   CVoteDelegation,
   NativeScript,
   NativeScriptHashKeyHex,
-  NativeScriptType,
   Network,
   XPubKeyHex,
 } from '../basicTypes'
@@ -29,7 +28,11 @@ import {
   NativeScriptDisplayFormat,
   TxSigningParameters,
 } from './cryptoProvider'
-import Cardano, {bip32PathToString, WALLET_NAME} from './keystoneUtils'
+import Cardano, {
+  bip32PathToString,
+  nativeScriptHashHex,
+  WALLET_NAME,
+} from './keystoneUtils'
 import {
   classifyPath,
   PathTypes,
@@ -53,7 +56,6 @@ import {
 } from '../opCert/opCert'
 import {SignedMessageData} from '../signMessage/signMessage'
 import {v4 as uuidv4} from 'uuid'
-import * as cardanoSerialization from '@emurgo/cardano-serialization-lib-nodejs'
 import {
   CardanoCertKeyData,
   CardanoUtxoData,
@@ -350,67 +352,6 @@ export const KeystoneCryptoProvider: (
     }
   }
 
-  const cliNativeScriptToCardanoNativeScript = (
-    nativeScript: NativeScript,
-  ): cardanoSerialization.NativeScript => {
-    switch (nativeScript.type) {
-      case NativeScriptType.PUBKEY: {
-        const scriptPubkey = cardanoSerialization.ScriptPubkey.new(
-          // eslint-disable-next-line no-undef
-          cardanoSerialization.Ed25519KeyHash.from_bytes(
-            Buffer.from(nativeScript.keyHash, 'hex'),
-          ),
-        )
-        return cardanoSerialization.NativeScript.new_script_pubkey(scriptPubkey)
-      }
-      case NativeScriptType.ALL: {
-        const nativeScripts = nativeScript.scripts.map((script) =>
-          cliNativeScriptToCardanoNativeScript(script),
-        )
-        const nativeScriptsSet = cardanoSerialization.NativeScripts.new()
-        nativeScripts.forEach((script) => nativeScriptsSet.add(script))
-        const scriptAll = cardanoSerialization.ScriptAll.new(nativeScriptsSet)
-        return cardanoSerialization.NativeScript.new_script_all(scriptAll)
-      }
-
-      case NativeScriptType.ANY: {
-        const nativeScripts = nativeScript.scripts.map((script) =>
-          cliNativeScriptToCardanoNativeScript(script),
-        )
-        const nativeScriptsSet = cardanoSerialization.NativeScripts.new()
-        nativeScripts.forEach((script) => nativeScriptsSet.add(script))
-        const scriptAny = cardanoSerialization.ScriptAny.new(nativeScriptsSet)
-        return cardanoSerialization.NativeScript.new_script_any(scriptAny)
-      }
-      case NativeScriptType.N_OF_K: {
-        const nativeScripts = nativeScript.scripts.map((script) =>
-          cliNativeScriptToCardanoNativeScript(script),
-        )
-        const nativeScriptsSet = cardanoSerialization.NativeScripts.new()
-        nativeScripts.forEach((script) => nativeScriptsSet.add(script))
-        const scriptNOfK = cardanoSerialization.ScriptNOfK.new(
-          nativeScriptsSet.len(),
-          nativeScriptsSet,
-        )
-        return cardanoSerialization.NativeScript.new_script_n_of_k(scriptNOfK)
-      }
-      case NativeScriptType.INVALID_BEFORE: {
-        const slot = cardanoSerialization.TimelockStart.new_timelockstart(
-          cardanoSerialization.BigNum.from_str(nativeScript.slot.toString()),
-        )
-        return cardanoSerialization.NativeScript.new_timelock_start(slot)
-      }
-      case NativeScriptType.INVALID_HEREAFTER: {
-        const slot = cardanoSerialization.TimelockExpiry.new_timelockexpiry(
-          cardanoSerialization.BigNum.from_str(nativeScript.slot.toString()),
-        )
-        return cardanoSerialization.NativeScript.new_timelock_expiry(slot)
-      }
-      default:
-        throw Error(Errors.Unreachable)
-    }
-  }
-
   const deriveNativeScriptHash = async (
     nativeScript: NativeScript,
     _signingFiles: HwSigningData[],
@@ -418,11 +359,7 @@ export const KeystoneCryptoProvider: (
     // eslint-disable-next-line require-await
   ): Promise<NativeScriptHashKeyHex> => {
     try {
-      const ledgerNativeScript =
-        cliNativeScriptToCardanoNativeScript(nativeScript)
-      const policyId = ledgerNativeScript.hash()
-      const scriptHashHex = policyId.to_hex()
-      return scriptHashHex as NativeScriptHashKeyHex
+      return nativeScriptHashHex(nativeScript) as NativeScriptHashKeyHex
     } catch (err) {
       throw Error(Errors.Keystone3ProUnsupportedThisCommand)
     }

@@ -26,10 +26,12 @@ import {
 import {UR, UREncoder, URDecoder} from '@ngraveio/bc-ur'
 import {Actions, TransportHID} from '@keystonehq/hw-transport-usb'
 import {throwTransportError, Status} from '@keystonehq/hw-transport-error'
-import CardanoSerializationLib from '@emurgo/cardano-serialization-lib-nodejs'
-import {bech32} from 'bech32'
+import {Bip32PublicKey, Ed25519KeyHashHex} from '@laceio/cardano/crypto'
+import {Cardano as Lace, Serialization} from '@laceio/cardano/core'
+import {HexBlob} from '@laceio/cardano/util'
 import {v4 as uuidv4} from 'uuid'
-import {BIP32Path} from '../basicTypes'
+import {BIP32Path, NativeScript, NativeScriptType} from '../basicTypes'
+import {Errors} from '../errors'
 import {HARDENED_THRESHOLD} from '../constants'
 import {needsShelleyLocalDerivation} from './keystoneShelleyDerivation'
 import {classifyPath, PathTypes} from './util'
@@ -117,11 +119,6 @@ const buildCardanoSignRequest = ({
   )
 }
 
-const decodeBech32PublicKey = (bech32Pubkey: string) => {
-  const decoded = bech32.decode(bech32Pubkey)
-  return Buffer.from(bech32.fromWords(decoded.words))
-}
-
 const parseResponseUR = (urPayload: string): UR => {
   const decoder = new URDecoder()
   decoder.receivePart(urPayload)
@@ -136,6 +133,65 @@ export type Witness = {
   pubKey: string
   witnessSignatureHex: string
 }
+
+export const parseVkeyWitnesses = (witnessSetHex: string): Witness[] => {
+  const witnessSet = Serialization.TransactionWitnessSet.fromCbor(
+    witnessSetHex as HexBlob,
+  )
+  const vkeyWitnesses = witnessSet.vkeys()?.toCore() ?? []
+  return vkeyWitnesses.map(([pubKey, witnessSignatureHex]) => ({
+    pubKey,
+    witnessSignatureHex,
+  }))
+}
+
+const toCoreNativeScript = (nativeScript: NativeScript): Lace.NativeScript => {
+  const __type = Lace.ScriptType.Native
+  switch (nativeScript.type) {
+    case NativeScriptType.PUBKEY:
+      return {
+        __type,
+        kind: Lace.NativeScriptKind.RequireSignature,
+        keyHash: Ed25519KeyHashHex(nativeScript.keyHash),
+      }
+    case NativeScriptType.ALL:
+      return {
+        __type,
+        kind: Lace.NativeScriptKind.RequireAllOf,
+        scripts: nativeScript.scripts.map(toCoreNativeScript),
+      }
+    case NativeScriptType.ANY:
+      return {
+        __type,
+        kind: Lace.NativeScriptKind.RequireAnyOf,
+        scripts: nativeScript.scripts.map(toCoreNativeScript),
+      }
+    case NativeScriptType.N_OF_K:
+      return {
+        __type,
+        kind: Lace.NativeScriptKind.RequireNOf,
+        required: nativeScript.required,
+        scripts: nativeScript.scripts.map(toCoreNativeScript),
+      }
+    case NativeScriptType.INVALID_BEFORE:
+      return {
+        __type,
+        kind: Lace.NativeScriptKind.RequireTimeAfter,
+        slot: Lace.Slot(Number(nativeScript.slot)),
+      }
+    case NativeScriptType.INVALID_HEREAFTER:
+      return {
+        __type,
+        kind: Lace.NativeScriptKind.RequireTimeBefore,
+        slot: Lace.Slot(Number(nativeScript.slot)),
+      }
+    default:
+      throw Error(Errors.Unreachable)
+  }
+}
+
+export const nativeScriptHashHex = (nativeScript: NativeScript): string =>
+  Serialization.NativeScript.fromCore(toCoreNativeScript(nativeScript)).hash()
 
 export const bip32PathToString = (path: BIP32Path): string => {
   return `m/${path
@@ -165,18 +221,16 @@ const pathStringToBip32Path = (pathString: string): BIP32Path => {
   return bip32Path as BIP32Path
 }
 
-const deriveChildXpubNonHardened = (
+export const deriveChildXpubNonHardened = (
   parentXpubHex: string,
   childIndex: number,
 ): string => {
   if (childIndex >= HARDENED_THRESHOLD) {
     throw new Error(`Invalid non-hardened derivation index: ${childIndex}`)
   }
-  const parentXpub = CardanoSerializationLib.Bip32PublicKey.from_bytes(
-    Buffer.from(parentXpubHex, 'hex'),
-  )
-  const childXpub = parentXpub.derive(childIndex)
-  return Buffer.from(childXpub.as_bytes()).toString('hex')
+  return Bip32PublicKey.fromBytes(Buffer.from(parentXpubHex, 'hex'))
+    .derive([childIndex])
+    .hex()
 }
 
 const deriveShelleyAddressXpub = (
@@ -454,16 +508,7 @@ export default class Cardano {
     const resultUR = parseResponseUR(response.payload)
     const cardanoSignature = CardanoSignature.fromCBOR(resultUR.cbor)
     const witnessSet = cardanoSignature.getWitnessSet().toString('hex')
-    const witnessSetObj =
-      CardanoSerializationLib.TransactionWitnessSet.from_hex(
-        witnessSet,
-      ).to_js_value()
-    const vkeywitnesses = witnessSetObj.vkeys
-    const result = vkeywitnesses?.map((witness) => ({
-      pubKey: decodeBech32PublicKey(witness.vkey).toString('hex'),
-      witnessSignatureHex: witness.signature,
-    }))
-    return result || []
+    return parseVkeyWitnesses(witnessSet)
   }
 
   async signCardanoCip8DataTransaction(props: {

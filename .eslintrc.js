@@ -34,6 +34,9 @@ module.exports = {
       'error',
     ],
     'import/no-extraneous-dependencies': ['error'],
+    // @laceio/cardano exposes subpaths only via package.json "exports",
+    // which the node resolver below does not read
+    'import/no-unresolved': ['error', {ignore: ['^@laceio/cardano/']}],
     'spaced-comment': ['error', 'always', {block: {balanced: true}}],
     'quote-props': ['error', 'consistent'],
   },

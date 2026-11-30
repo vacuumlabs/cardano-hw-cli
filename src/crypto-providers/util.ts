@@ -1,4 +1,5 @@
-import * as cardanoSerialization from '@emurgo/cardano-serialization-lib-nodejs'
+import {Cardano as Lace} from '@laceio/cardano/core'
+import {Ed25519PublicKey} from '@laceio/cardano/crypto'
 import {
   RewardAccount,
   Credential,
@@ -248,9 +249,7 @@ const hwSigningFileToPubKey = (signingFile: HwSigningData): Buffer =>
 
 const hwSigningFileToPubKeyHash = (signingFile: HwSigningData): Buffer => {
   const pubKey = hwSigningFileToPubKey(signingFile)
-  return Buffer.from(
-    cardanoSerialization.PublicKey.from_bytes(pubKey).hash().to_bytes(),
-  )
+  return Buffer.from(Ed25519PublicKey.fromBytes(pubKey).hash().bytes())
 }
 
 const findSigningPathForKey = (
@@ -708,32 +707,30 @@ const getAddressAttributes = (
   networkId: number
   protocolMagic: number
 } => {
-  let address: cardanoSerialization.ByronAddress | cardanoSerialization.Address
-  try {
-    // first check if the address can be decoded as a Byron address
-    address = cardanoSerialization.ByronAddress.from_base58(addressStr)
-  } catch (_e) {
-    // if not try to work with it as a Shelley address
-    address = cardanoSerialization.Address.from_bech32(addressStr)
-  }
+  const address = Lace.Address.fromString(addressStr)
 
-  if (address instanceof cardanoSerialization.ByronAddress) {
+  if (address?.getType() === Lace.AddressType.Byron) {
+    const protocolMagic =
+      address.asByron()?.getAttributes().magic ?? ProtocolMagics.MAINNET
     return {
       addressType: AddressType.BYRON,
-      networkId: address.network_id(),
-      protocolMagic: address.byron_protocol_magic(),
+      networkId:
+        protocolMagic === ProtocolMagics.MAINNET
+          ? NetworkIds.MAINNET
+          : NetworkIds.TESTNET,
+      protocolMagic,
     }
   }
-  if (address instanceof cardanoSerialization.Address) {
+  if (address) {
     // HW wallets require us to supply protocol magic, but it is only
     // relevant for Byron addresses, so we can return anything here
     const protocolMagic =
-      address.network_id() === NetworkIds.MAINNET
+      address.getNetworkId() === Lace.NetworkId.Mainnet
         ? ProtocolMagics.MAINNET
         : ProtocolMagics.TESTNET_PREVIEW
     return {
-      addressType: getAddressType(address.to_bytes()),
-      networkId: address.network_id(),
+      addressType: getAddressType(Buffer.from(address.toBytes(), 'hex')),
+      networkId: address.getNetworkId(),
       protocolMagic,
     }
   }
