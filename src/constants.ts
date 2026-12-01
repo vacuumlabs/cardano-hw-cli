@@ -77,10 +77,23 @@ export const cardanoEraToSignedType: {[key in CardanoEra]: string} = {
   [CardanoEra.DIJKSTRA]: 'Tx DijkstraEra',
 }
 
+// Sub-transaction types follow the CDDL format of a sub-transaction, which exists since Dijkstra
+
+export const cardanoEraToUnwitnessedSubTxType: {[CardanoEra.DIJKSTRA]: string} =
+  {
+    [CardanoEra.DIJKSTRA]: 'Unwitnessed SubTx DijkstraEra',
+  }
+
+export const cardanoEraToWitnessedSubTxType: {[CardanoEra.DIJKSTRA]: string} = {
+  [CardanoEra.DIJKSTRA]: 'Witnessed SubTx DijkstraEra',
+}
+
 export const txTypeToCardanoEra: {[key: string]: string} = {
   ...invertObject(cardanoEraToUnwitnessedType),
   ...invertObject(cardanoEraToWitnessedType),
   ...invertObject(cardanoEraToSignedType),
+  ...invertObject(cardanoEraToUnwitnessedSubTxType),
+  ...invertObject(cardanoEraToWitnessedSubTxType),
 }
 
 export const cardanoEraToWitnessType: {[key in CardanoEra]: string} = {
@@ -95,3 +108,8 @@ export const cardanoEraToWitnessType: {[key in CardanoEra]: string} = {
 }
 
 export const txEnvelopeTypes: string[] = Object.keys(txTypeToCardanoEra)
+
+export const subTxEnvelopeTypes: string[] = [
+  ...Object.values(cardanoEraToUnwitnessedSubTxType),
+  ...Object.values(cardanoEraToWitnessedSubTxType),
+]

@@ -37,7 +37,9 @@ const TxShelleyWitnessData = (
   signature: Buffer,
 ): TxWitnessShelleyData => [publicKey, signature]
 
-export const containsVKeyWitnesses = (tx: InteropLib.Transaction): boolean => {
+export const containsVKeyWitnesses = (
+  tx: InteropLib.Transaction | InteropLib.SubTransaction,
+): boolean => {
   const witnessSet = _parseWitnessSet(tx.witnessSet)
   const shelleyWitnesses = untagSet(witnessSet.get(TxWitnessKeys.SHELLEY)) ?? []
   const byronWitnesses = untagSet(witnessSet.get(TxWitnessKeys.BYRON)) ?? []

@@ -9,6 +9,7 @@ import {
 import {constructTxFileOutput, writeOutputData} from '../fileWriter'
 import {containsVKeyWitnesses} from './transaction'
 import {CborHex} from '../basicTypes'
+import {subTxEnvelopeTypes} from '../constants'
 
 /** Unfixable CIP-21 issues permitted when --allow-unrestricted-mode is set (silent, not logged). */
 const UNRESTRICTED_MODE_PERMITTED_UNFIXABLE_ISSUES = new Set<string>([
@@ -142,8 +143,15 @@ function checkValidationErrors(
   }
 }
 
+const validatorFor = (
+  isSubTx: boolean | undefined,
+): ((txCbor: Buffer) => InteropLib.ValidationError[]) =>
+  isSubTx ? InteropLib.validateSubTx : InteropLib.validateTx
+
 type ValidateTxBeforeWitnessingOptions = {
   allowUnrestrictedMode?: boolean
+  // the CBOR is a sub-transaction, not a transaction
+  isSubTx?: boolean
 }
 
 const validateTxBeforeWitnessing = (
@@ -153,7 +161,7 @@ const validateTxBeforeWitnessing = (
   const allowUnrestrictedMode = options?.allowUnrestrictedMode ?? false
   const {containsUnfixable, containsFixable} = checkValidationErrors(
     txCborHex,
-    InteropLib.validateTx,
+    validatorFor(options?.isSubTx),
     {
       printIssues: true,
       permitListedUnfixableIssues: allowUnrestrictedMode,
@@ -172,7 +180,7 @@ const validateTx = (args: ParsedTransactionValidateArguments): ExitCode => {
   const allowUnrestrictedMode = args.allowUnrestrictedMode ?? false
   const {containsUnfixable, containsFixable} = checkValidationErrors(
     args.txFileData.cborHex,
-    InteropLib.validateTx,
+    validatorFor(subTxEnvelopeTypes.includes(args.txFileData.envelopeType)),
     {
       printIssues: true,
       printSuccessMessage: true,
@@ -204,11 +212,42 @@ const extractCostModels = (
   return costModels
 }
 
+const transformTxCbor = (
+  txCbor: Buffer,
+  isSubTx: boolean,
+  containsFixable: boolean,
+  costModels: InteropLib.CostModels | undefined,
+  usedCostModelLanguages: InteropLib.CostModelLanguageName[] | undefined,
+): Buffer => {
+  if (isSubTx) {
+    const subTx = InteropLib.decodeSubTx(txCbor)
+    const transformedSubTx = InteropLib.transformSubTx(
+      subTx,
+      costModels,
+      usedCostModelLanguages,
+    )
+    if (containsFixable && containsVKeyWitnesses(transformedSubTx)) {
+      throw Error(Errors.CannotTransformSignedTx)
+    }
+    return InteropLib.encodeSubTx(transformedSubTx)
+  }
+  const transformedTx = InteropLib.transformTx(
+    InteropLib.decodeTx(txCbor),
+    costModels,
+    usedCostModelLanguages,
+  )
+  if (containsFixable && containsVKeyWitnesses(transformedTx)) {
+    throw Error(Errors.CannotTransformSignedTx)
+  }
+  return InteropLib.encodeTx(transformedTx)
+}
+
 const transformTx = (args: ParsedTransactionTransformArguments): void => {
   const allowUnrestrictedMode = args.allowUnrestrictedMode ?? false
+  const isSubTx = subTxEnvelopeTypes.includes(args.txFileData.envelopeType)
   const {containsUnfixable, containsFixable} = checkValidationErrors(
     args.txFileData.cborHex,
-    InteropLib.validateTx,
+    validatorFor(isSubTx),
     {
       printIssues: true,
       printSuccessMessage: true,
@@ -225,21 +264,17 @@ const transformTx = (args: ParsedTransactionTransformArguments): void => {
   const usedCostModelLanguages = args.usedCostModelLanguages?.length
     ? (args.usedCostModelLanguages as InteropLib.CostModelLanguageName[])
     : undefined
-  const transformedTx = InteropLib.transformTx(
-    InteropLib.decodeTx(txCbor),
+  const encodedTx = transformTxCbor(
+    txCbor,
+    isSubTx,
+    containsFixable,
     costModels,
     usedCostModelLanguages,
-  )
+  ).toString('hex') as CborHex
   if (containsFixable) {
-    if (containsVKeyWitnesses(transformedTx)) {
-      throw Error(Errors.CannotTransformSignedTx)
-    }
     // eslint-disable-next-line no-console
     console.log('Transformed transaction will be written to the output file.')
   }
-  const encodedTx = InteropLib.encodeTx(transformedTx).toString(
-    'hex',
-  ) as CborHex
   const txFileOutput = constructTxFileOutput(
     args.txFileData.envelopeType,
     args.txFileData.description,
