@@ -71,6 +71,8 @@ export const enum Errors {
   TrezorTreasuryUnsupported = 'Trezor does not support treasury item in transaction body',
   TrezorDonationUnsupported = 'Trezor does not support donation item in transaction body',
   TrezorRequiredSignersAsCredentialsUnsupported = 'Trezor does not support guards in the credentials encoding',
+  TrezorSubTransactionsUnsupported = 'Trezor does not support sub-transactions',
+  KeystoneSubTransactionsUnsupported = 'Keystone does not support sub-transactions',
   TrezorGuardNativeScriptUnsupported = 'Trezor does not support the guard native script type',
   InvalidInputError = 'Invalid input',
   InvalidCollateralInputError = 'Invalid collateral input',

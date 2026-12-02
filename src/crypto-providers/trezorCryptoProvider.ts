@@ -816,6 +816,10 @@ export const TrezorCryptoProvider: () => Promise<CryptoProvider> = async () => {
       throw Error(Errors.TrezorDonationUnsupported)
     }
 
+    if (tx.body.subTransactions !== undefined) {
+      throw Error(Errors.TrezorSubTransactionsUnsupported)
+    }
+
     const additionalWitnessRequests =
       prepareAdditionalWitnessRequests(hwSigningFileData)
 

@@ -133,6 +133,9 @@ export const KeystoneCryptoProvider: (
     params: TxSigningParameters,
     _changeOutputFiles: HwSigningData[],
   ): Promise<TxWitnesses> => {
+    if (params.tx.body.subTransactions !== undefined) {
+      throw Error(Errors.KeystoneSubTransactionsUnsupported)
+    }
     try {
       const {walletMFP} = await keystone.getDeviceInfo()
       const {tx, hwSigningFileData} = params
