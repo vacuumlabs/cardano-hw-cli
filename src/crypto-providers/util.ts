@@ -456,6 +456,10 @@ const determineSigningMode = (
   // keep the pre-payer selection, so behavior and error messages stay exactly as they were.
   supportsPoolPayerModes = false,
 ): SigningMode => {
+  // the payer signing modes do not allow sub-transactions
+  const payerModesAllowed =
+    supportsPoolPayerModes && (txBody.subTransactions?.items.length ?? 0) === 0
+
   const poolRegistrationCert = txBody.certificates?.items.find(
     (cert) => cert.type === CertificateType.POOL_REGISTRATION,
   ) as PoolRegistrationCertificate | undefined
@@ -477,7 +481,7 @@ const determineSigningMode = (
     // Paying without the pool cold key is what the payer mode exists for. Without device support
     // this stays POOL_REGISTRATION_AS_OPERATOR, which fails in witnessing validation with
     // MissingPoolColdSigningFileError, exactly as it did before the payer mode existed.
-    return supportsPoolPayerModes
+    return payerModesAllowed
       ? SigningMode.POOL_REGISTRATION_AS_PAYER
       : SigningMode.POOL_REGISTRATION_AS_OPERATOR
   }
@@ -489,7 +493,7 @@ const determineSigningMode = (
     signingFiles,
   )
   if (
-    supportsPoolPayerModes &&
+    payerModesAllowed &&
     retirementCertsWithoutColdKey.length > 0 &&
     retirementCertsWithoutColdKey.length ===
       (txBody.certificates?.items.length ?? 0) &&
