@@ -47,6 +47,7 @@ import {partition} from '../util'
 import {
   CryptoProvider,
   SigningMode,
+  SubTxSigningParameters,
   TxSigningParameters,
   NativeScriptDisplayFormat,
 } from './cryptoProvider'
@@ -1460,6 +1461,51 @@ export const LedgerCryptoProvider: (
     )
   }
 
+  // the device signs the sub-transaction ID
+  const ledgerSignSubTx = async (
+    params: SubTxSigningParameters,
+    changeOutputFiles: HwSigningData[],
+  ): Promise<LedgerTypes.Witness[]> => {
+    const {signingMode, subTx, subTxIdHex, hwSigningFileData, network} = params
+
+    try {
+      const response = await ledger.signSubTransaction({
+        signingMode: signingModeToLedgerType(signingMode),
+        tx: prepareSubTxBody(subTx.body, {
+          signingMode,
+          signingFiles: hwSigningFileData,
+          changeOutputFiles,
+          network,
+          isNestedSubTx: false,
+        }),
+        additionalWitnessPaths:
+          prepareAdditionalWitnessRequests(hwSigningFileData),
+        options: {
+          tagCborSets: subTx.body.inputs.hasTag,
+        },
+      })
+      if (response.txHashHex !== subTxIdHex) {
+        throw Error(Errors.TxSerializationMismatchError)
+      }
+      return response.witnesses
+    } catch (err) {
+      throw Error(failedMsg(err))
+    }
+  }
+
+  const witnessSubTx = async (
+    params: SubTxSigningParameters,
+    changeOutputFiles: HwSigningData[],
+  ): Promise<TxWitnesses> => {
+    // ledgerSignSubTx gives the details of its errors already
+    const ledgerWitnesses = await ledgerSignSubTx(params, changeOutputFiles)
+    return createWitnesses(
+      ledgerWitnesses,
+      params.hwSigningFileData,
+      params.subTxIdHex,
+    )
+  }
+
   const prepareCVoteDelegations = (
     delegations: CVoteDelegation[],
   ): LedgerTypes.CIP36VoteDelegation[] =>
@@ -1915,6 +1961,7 @@ export const LedgerCryptoProvider: (
     supportsPoolPayerModes,
     showAddress,
     witnessTx,
+    witnessSubTx,
     getXPubKeys,
     signOperationalCertificate,
     signCIP36RegistrationMetaData,

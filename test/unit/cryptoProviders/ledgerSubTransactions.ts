@@ -9,7 +9,11 @@ import {
   SigningMode,
   TxSigningParameters,
 } from '../../../src/crypto-providers/cryptoProvider'
-import {getTxBodyHash} from '../../../src/crypto-providers/util'
+import {
+  getSubTxBodyHash,
+  getTxBodyHash,
+} from '../../../src/crypto-providers/util'
+import {validateWitnessing} from '../../../src/crypto-providers/witnessingValidation'
 import {NETWORKS} from '../../../src/constants'
 import {BIP32Path, CardanoEra, XPubKeyCborHex} from '../../../src/basicTypes'
 import {
@@ -385,6 +389,22 @@ describe('Ledger: sub-transactions and required top-level guards', () => {
     })
   })
 
+  it('rejects a nested sub-transaction body with another network id', () => {
+    const withNetworkId = (networkId: number) =>
+      makeTx((body) => ({
+        ...body,
+        networkId: networkId as InteropLib.Uint,
+      }))
+    validateWitnessing(signingParameters(withNetworkId(network.networkId)))
+    assert.throws(
+      () =>
+        validateWitnessing(
+          signingParameters(withNetworkId(NETWORKS.MAINNET.networkId)),
+        ),
+      {message: Errors.NetworkIdMismatchError},
+    )
+  })
+
   it('rejects sub-transactions with the error of ledgerjs if the Ledger app does not support them', async () => {
     deviceError = unsupportedError('Sub-transactions')
     await assert.rejects(() => witness(makeTx()), {
@@ -397,5 +417,113 @@ describe('Ledger: sub-transactions and required top-level guards', () => {
     await assert.rejects(() => witness(makeTx()), {
       message: failedWith(deviceError),
     })
+  })
+})
+
+describe('Ledger: sub-transaction alone', () => {
+  // golden/dijkstra/transaction/sub-transaction/unsigned_out of the cardano-cli repository
+  const unwitnessedSubTxCborHex =
+    '83a400d901028182582063e6a9a8e58e48cc025cae04daaed9d36fc7b70bc292721d9f5057ae37b2498101018182581d605ebab53d2d9785718cf4105fe7a9e5d6e271e6c4aa0ad934082c19381a004c4b40031a0001869f0ed90102818200581c944b17df58cf59ca727d08746addbc5cb55cd87151ba69decd35bbbca0f6'
+  const originalSignSubTransaction = Ledger.prototype.signSubTransaction
+  let deviceError: Error | undefined
+  let request: LedgerTypes.SignSubTransactionRequest | undefined
+  let deviceTxHashHex: string
+  let cryptoProvider: CryptoProvider
+
+  // the cardano-cli sub-transaction, with the test key as an own output, a guard and a required
+  // top-level guard
+  const subTx = ((): InteropLib.SubTransaction => {
+    const decoded = InteropLib.decodeSubTx(
+      Buffer.from(unwitnessedSubTxCborHex, 'hex'),
+    )
+    return {
+      ...decoded,
+      body: {
+        ...decoded.body,
+        outputs: [output(ownAddress)],
+        requiredSigners: {
+          ...decoded.body.requiredSigners!,
+          items: [keyCredential],
+        } as InteropLib.RequiredSigners,
+        requiredTopLevelGuards: [{credential: keyCredential, datum: null}],
+      },
+    }
+  })()
+  const subTxIdHex = getSubTxBodyHash(subTx.body)
+
+  beforeEach(async () => {
+    deviceError = undefined
+    request = undefined
+    deviceTxHashHex = subTxIdHex
+    Ledger.prototype.signSubTransaction = (r) => {
+      request = r
+      if (deviceError) return Promise.reject(deviceError)
+      return Promise.resolve({
+        txHashHex: deviceTxHashHex,
+        witnesses: [],
+        auxiliaryDataSupplement: null,
+      })
+    }
+    cryptoProvider = await LedgerCryptoProvider(fakeTransport)
+  })
+
+  afterEach(() => {
+    Ledger.prototype.signSubTransaction = originalSignSubTransaction
+  })
+
+  const witnessSubTx = () =>
+    cryptoProvider.witnessSubTx(
+      {
+        signingMode: SigningMode.ORDINARY_TRANSACTION,
+        subTx,
+        subTxIdHex,
+        hwSigningFileData: [paymentSigningFile],
+        network,
+        era: CardanoEra.DIJKSTRA,
+      },
+      [paymentSigningFile],
+    )
+
+  it('maps the sub-transaction body with the rules of its signing mode', async () => {
+    await witnessSubTx()
+    const {tx, signingMode, additionalWitnessPaths, options} =
+      request as LedgerTypes.SignSubTransactionRequest
+    assert.strictEqual(
+      signingMode,
+      LedgerTypes.TransactionSigningMode.ORDINARY_TRANSACTION,
+    )
+    assert.deepStrictEqual(additionalWitnessPaths, [paymentPath])
+    assert.deepStrictEqual(options, {tagCborSets: true})
+    assert.ok(!('fee' in tx))
+    assert.ok(!('subTransactions' in tx))
+    assert.strictEqual(
+      tx.outputs[0].destination.type,
+      LedgerTypes.TxOutputDestinationType.DEVICE_OWNED,
+    )
+    // in the ordinary signing mode, a key hash with a signing file is sent as a path
+    assert.deepStrictEqual(tx.requiredSigners, [
+      {type: LedgerTypes.TxRequiredSignerType.PATH, path: paymentPath},
+    ])
+    assert.deepStrictEqual(tx.requiredTopLevelGuards, [
+      {
+        credential: {
+          type: LedgerTypes.CredentialParamsType.KEY_PATH,
+          keyPath: paymentPath,
+        },
+        datumHex: null,
+      },
+    ])
+  })
+
+  it('rejects a sub-transaction ID that differs from the sub-transaction body hash', async () => {
+    deviceTxHashHex = '00'.repeat(32)
+    await assert.rejects(witnessSubTx, {
+      message: errorWithDetails(Errors.TxSerializationMismatchError),
+    })
+  })
+
+  it('rejects a sub-transaction with the error of ledgerjs if the Ledger app does not support sub-transactions', async () => {
+    deviceError = unsupportedError('Sub-transaction signing')
+    await assert.rejects(witnessSubTx, {message: failedWith(deviceError)})
   })
 })

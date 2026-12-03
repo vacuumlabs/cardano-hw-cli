@@ -876,6 +876,9 @@ export const TrezorCryptoProvider: () => Promise<CryptoProvider> = async () => {
     )
   }
 
+  const witnessSubTx = (): Promise<TxWitnesses> =>
+    Promise.reject(Error(Errors.TrezorSubTransactionsUnsupported))
+
   const prepareVoteDelegations = (
     delegations: CVoteDelegation[],
   ): TrezorTypes.CardanoCVoteRegistrationDelegation[] =>
@@ -1247,6 +1250,7 @@ export const TrezorCryptoProvider: () => Promise<CryptoProvider> = async () => {
     supportsPoolPayerModes,
     showAddress,
     witnessTx,
+    witnessSubTx,
     getXPubKeys,
     signOperationalCertificate,
     signCIP36RegistrationMetaData,

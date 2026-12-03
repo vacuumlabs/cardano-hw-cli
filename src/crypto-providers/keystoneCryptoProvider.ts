@@ -129,6 +129,9 @@ export const KeystoneCryptoProvider: (
     }
   }
 
+  const witnessSubTx = (): Promise<TxWitnesses> =>
+    Promise.reject(Error(Errors.KeystoneSubTransactionsUnsupported))
+
   const witnessTx = async (
     params: TxSigningParameters,
     _changeOutputFiles: HwSigningData[],
@@ -439,6 +442,7 @@ export const KeystoneCryptoProvider: (
     supportsUnrestrictedTransaction,
     supportsPoolPayerModes,
     witnessTx,
+    witnessSubTx,
     getXPubKeys,
     signCIP36RegistrationMetaData,
     signOperationalCertificate,

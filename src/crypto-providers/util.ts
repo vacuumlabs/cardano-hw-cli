@@ -4,7 +4,9 @@ import {
   Credential,
   CredentialType,
   TransactionBody,
+  SubTransactionBody,
   encodeTxBody,
+  encodeSubTxBody,
   CertificateType,
   Certificate,
   PoolRegistrationCertificate,
@@ -38,6 +40,9 @@ import {
 import {decodeCbor, encodeCbor} from '../util'
 import {SigningMode} from './cryptoProvider'
 import {HwSigningData, HwSigningType} from '../command-parser/argTypes'
+
+// a transaction body or a sub-transaction body
+export type AnyTxBody = SubTransactionBody & Partial<TransactionBody>
 
 const cardanoCrypto = require('cardano-crypto.js')
 const {
@@ -351,7 +356,7 @@ enum CredentialForm {
 // Collects the form of every credential whose form the signing modes constrain: certificate
 // stake/cold/dRep credentials, withdrawal stake credentials and voters.
 const collectCredentialForms = (
-  txBody: TransactionBody,
+  txBody: AnyTxBody,
   signingFiles: HwSigningData[],
 ): CredentialForm[] => {
   const signingKeyHashes = new Set(
@@ -386,7 +391,7 @@ const collectCredentialForms = (
 }
 
 // Transaction body fields rejected by both the ORDINARY and MULTISIG signing modes.
-const hasPlutusOnlyFields = (txBody: TransactionBody): boolean =>
+const hasPlutusOnlyFields = (txBody: AnyTxBody): boolean =>
   txBody.collateralInputs != null ||
   txBody.collateralReturnOutput != null ||
   txBody.totalCollateral != null ||
@@ -395,7 +400,7 @@ const hasPlutusOnlyFields = (txBody: TransactionBody): boolean =>
 // A pool retirement certificate whose pool key hash matches no signing file can only be sent to
 // the device as a hash, which every signing mode except POOL_RETIREMENT_AS_PAYER rejects.
 const poolRetirementCertsWithoutColdKey = (
-  txBody: TransactionBody,
+  txBody: AnyTxBody,
   signingFiles: HwSigningData[],
 ): PoolRetirementCertificate[] =>
   (txBody.certificates?.items ?? [])
@@ -411,7 +416,7 @@ const poolRetirementCertsWithoutColdKey = (
 // (ledgerjs `parsing/transaction.ts`), each clause annotated with the rule it mirrors.
 
 const canSignWithOrdinaryMode = (
-  txBody: TransactionBody,
+  txBody: AnyTxBody,
   signingFiles: HwSigningData[],
 ): boolean =>
   // SIGN_MODE_ORDINARY__POOL_REGISTRATION_NOT_ALLOWED
@@ -430,7 +435,7 @@ const canSignWithOrdinaryMode = (
 // SIGN_MODE_MULTISIG__DEVICE_OWNED_ADDRESS_NOT_ALLOWED needs no clause: hw-cli sends outputs
 // as third-party addresses in MULTISIG mode (see areAddressParamsAllowed).
 const canSignWithMultisigMode = (
-  txBody: TransactionBody,
+  txBody: AnyTxBody,
   signingFiles: HwSigningData[],
 ): boolean =>
   // SIGN_MODE_MULTISIG__POOL_REGISTRATION_NOT_ALLOWED, __POOL_RETIREMENT_NOT_ALLOWED
@@ -450,7 +455,7 @@ const canSignWithMultisigMode = (
   !hasPlutusOnlyFields(txBody)
 
 const determineSigningMode = (
-  txBody: TransactionBody,
+  txBody: AnyTxBody,
   signingFiles: HwSigningData[],
   // The payer signing modes need a device that understands them. When they are unavailable we
   // keep the pre-payer selection, so behavior and error messages stay exactly as they were.
@@ -521,6 +526,42 @@ const determineSigningMode = (
   return canSignWithOrdinaryMode(txBody, signingFiles)
     ? SigningMode.ORDINARY_TRANSACTION
     : SigningMode.UNRESTRICTED
+}
+
+// A sub-transaction alone follows the rules of a transaction body, but the device denies the pool
+// signing modes. Byron witnesses are rejected, because cardano-cli does not accept them for
+// sub-transactions (sub-transaction sign, witness and assemble): a Byron witness cannot be added
+// to the sub-transaction.
+const determineSubTxSigningMode = (
+  subTxBody: SubTransactionBody,
+  signingFiles: HwSigningData[],
+): SigningMode => {
+  if (
+    signingFiles.some(
+      (file) =>
+        classifyPath(file.path) === PathTypes.PATH_WALLET_SPENDING_KEY_BYRON,
+    )
+  ) {
+    throw Error(Errors.SubTxByronWitnessUnsupported)
+  }
+  const signingMode = determineSigningMode(subTxBody, signingFiles)
+  if (
+    [
+      SigningMode.POOL_REGISTRATION_AS_OWNER,
+      SigningMode.POOL_REGISTRATION_AS_OPERATOR,
+      SigningMode.POOL_REGISTRATION_AS_PAYER,
+      SigningMode.POOL_RETIREMENT_AS_PAYER,
+    ].includes(signingMode)
+  ) {
+    throw Error(Errors.SubTxPoolSigningModeNotAllowed)
+  }
+  // A sub-transaction body has no collateral, so a Plutus sub-transaction without reference
+  // inputs has no Plutus-only field. Its script data hash points to the PLUTUS signing mode:
+  // the device rejects it in the ORDINARY and MULTISIG signing modes.
+  if (subTxBody.scriptDataHash !== undefined) {
+    return SigningMode.PLUTUS_TRANSACTION
+  }
+  return signingMode
 }
 
 const validateKeyGenInputs = (
@@ -880,6 +921,10 @@ const validateCIP36RegistrationAddressType = (addressType: number): void => {
 const getTxBodyHash = (txBody: TransactionBody): string =>
   blake2b(encodeTxBody(txBody), 32).toString('hex')
 
+// the sub-transaction ID
+const getSubTxBodyHash = (subTxBody: SubTransactionBody): string =>
+  blake2b(encodeSubTxBody(subTxBody), 32).toString('hex')
+
 const verifySignature = (
   message: Buffer,
   pubKey: Buffer,
@@ -924,7 +969,9 @@ export {
   validateCIP36RegistrationAddressType,
   hasMultisigSigningFile,
   determineSigningMode,
+  determineSubTxSigningMode,
   getTxBodyHash,
+  getSubTxBodyHash,
   verifyIntendedPubKeySignatureMatch,
   hwSigningFileToPubKeyHash,
 }

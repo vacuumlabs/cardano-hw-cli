@@ -92,6 +92,8 @@ export const enum Errors {
   TrezorMessageHashPayloadUnsupported = 'Trezor does not support the `--hashed` option in message signing',
   PoolRegistrationCertificateNotAllowedInUnrestrictedMode = 'Pool registration certificate is not allowed in unrestricted transaction signing mode; use a pool registration signing mode instead',
   UnrestrictedModeRequiredError = 'This transaction can only be signed in unrestricted signing mode (e.g. it contains required signers). Re-run with --allow-unrestricted-mode to permit it.',
+  SubTxByronWitnessUnsupported = 'A sub-transaction cannot be witnessed by a Byron key: cardano-cli does not accept Byron witnesses for sub-transactions',
+  SubTxPoolSigningModeNotAllowed = 'A sub-transaction cannot be signed in a pool signing mode',
   NestedSubTxPoolRegistrationNotAllowed = 'A pool registration certificate is not allowed in a nested sub-transaction body',
   UnrestrictedModeUnsupportedByDeviceError = 'This transaction requires unrestricted signing mode, but the connected device or app version does not support it (requires Ledger app v8 or newer with expert mode enabled).',
 }
