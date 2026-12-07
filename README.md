@@ -45,6 +45,7 @@ cardano-hw-cli transaction witness
 --derivation-type TYPE                 Derivation type - currently applies only to Trezor. Options: LEDGER, ICARUS or ICARUS_TREZOR (default).
 --allow-unrestricted-mode              Permit unrestricted signing mode (Ledger app v8 + expert mode) and silently ignore specific unfixable CIP-21 issues (pool-registration combination rules and certain voting-procedure rules). Default: false.
 ```
+The tx file can also be a sub-transaction file of cardano-cli (CIP-118, Ledger only), see [sub-transactions](docs/sub-transactions.md).
 
 ## Validate transaction
 Verifies whether the tx file complies with [restrictions](https://github.com/cardano-foundation/CIPs/blob/master/CIP-0021/README.md) imposed by hardware wallets.
@@ -151,6 +152,7 @@ cardano-hw-cli device version
 - [Token minting](docs/token-minting.md)
 - [Multisig transactions](docs/multisig-transactions.md)
 - [Plutus transactions](docs/plutus-transactions.md)
+- [Sub-transactions and required top-level guards (CIP-118)](docs/sub-transactions.md)
 - [Public keys bulk export](docs/public-keys-bulk-export-example.md)
 
 # Running from source
