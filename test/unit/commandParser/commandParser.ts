@@ -1,5 +1,6 @@
 /* eslint-disable max-len */
 import assert from 'assert'
+import {CredentialType} from 'cardano-hw-interop-lib'
 import {parse} from '../../../src/command-parser/commandParser'
 import {
   CardanoEra,
@@ -12,7 +13,11 @@ import {
   HwSigningType,
   ParsedTransactionWitnessArguments,
 } from '../../../src/command-parser/argTypes'
-import {encodeAsciiToHex} from '../../../src/command-parser/parsers'
+import {
+  encodeAsciiToHex,
+  parseNativeScriptFile,
+} from '../../../src/command-parser/parsers'
+import {Errors} from '../../../src/errors'
 
 const resFolder = 'test/unit/commandParser/res/'
 const prefix = (filename: string) => `${resFolder}${filename}`
@@ -496,6 +501,59 @@ describe('Command parser', () => {
       derivationType: undefined,
     }
     assert.deepStrictEqual(parsedArgs, expectedResult)
+  })
+
+  it('Should parse policy-id command with guard scripts', () => {
+    const args = pad([
+      'transaction',
+      'policyid',
+      '--script-file',
+      prefix('guard.script'),
+    ])
+    const {parsedArgs} = parse(args)
+    const expectedResult = {
+      command: CommandType.DERIVE_NATIVE_SCRIPT_HASH,
+      nativeScript: {
+        type: NativeScriptType.ALL,
+        scripts: [
+          {
+            type: NativeScriptType.GUARD,
+            credential: {
+              type: CredentialType.KEY_HASH,
+              keyHash: Buffer.from(
+                'c4b9265645fde9536c0795adbcc5291767a0c61fd62448341d7e0386',
+                'hex',
+              ),
+            },
+          },
+          {
+            type: NativeScriptType.GUARD,
+            credential: {
+              type: CredentialType.SCRIPT_HASH,
+              scriptHash: Buffer.from(
+                '0241f2d196f52a92fbd2183d03b370c30b6960cfdeae364ffabac889',
+                'hex',
+              ),
+            },
+          },
+        ],
+      },
+      hwSigningFileData: [],
+      derivationType: undefined,
+    }
+    assert.deepStrictEqual(parsedArgs, expectedResult)
+  })
+
+  it('Should reject guard scripts without exactly one credential hash', () => {
+    const invalidScripts = [
+      'guardWithoutCredential.script',
+      'guardWithTwoHashes.script',
+    ]
+    invalidScripts.forEach((script) =>
+      assert.throws(() => parseNativeScriptFile(prefix(script)), {
+        message: Errors.InvalidNativeScriptFile,
+      }),
+    )
   })
 
   it('Should parse validate transaction', () => {

@@ -1,4 +1,5 @@
 import assert from 'assert'
+import {CredentialType, KeyHash, ScriptHash} from 'cardano-hw-interop-lib'
 import {NativeScript, NativeScriptType} from '../../../../src/basicTypes'
 import {LedgerCryptoProvider} from '../../../../src/crypto-providers/ledgerCryptoProvider'
 import {
@@ -85,6 +86,46 @@ const nativeScripts: {[key: string]: TestItem} = {
     hwSigningFiles: [],
     expectedNativeScriptHashHex:
       '81a8f494e6cfe6b2407c9f68beda19ac74193548ab7c9aa94fe935f6',
+  },
+  guardWithSigningFile: {
+    nativeScript: {
+      type: NativeScriptType.ALL,
+      scripts: [
+        {
+          type: NativeScriptType.GUARD,
+          credential: {
+            type: CredentialType.KEY_HASH,
+            keyHash: Buffer.from(
+              'c4b9265645fde9536c0795adbcc5291767a0c61fd62448341d7e0386',
+              'hex',
+            ) as KeyHash,
+          },
+        },
+        {
+          type: NativeScriptType.GUARD,
+          credential: {
+            type: CredentialType.SCRIPT_HASH,
+            scriptHash: Buffer.from(
+              '0241f2d196f52a92fbd2183d03b370c30b6960cfdeae364ffabac889',
+              'hex',
+            ) as ScriptHash,
+          },
+        },
+        {
+          type: NativeScriptType.GUARD,
+          credential: {
+            type: CredentialType.KEY_HASH,
+            keyHash: Buffer.from(
+              '9a70dd7c77e9db9442b560a11446962e9d7c595274c587a62f8a0b61',
+              'hex',
+            ) as KeyHash,
+          },
+        },
+      ],
+    },
+    hwSigningFiles: [signingFiles.multisigPayment0],
+    expectedNativeScriptHashHex:
+      '1a00bf34b8c34f9f993f589f3168c967a7bf5be923455a9de9971d1b',
   },
   paymentScriptWithSigningFiles: {
     nativeScript: {
