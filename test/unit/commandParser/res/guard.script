@@ -1,0 +1,17 @@
+{
+  "type": "all",
+  "scripts": [
+    {
+      "type": "guard",
+      "credential": {
+        "keyHash": "c4b9265645fde9536c0795adbcc5291767a0c61fd62448341d7e0386"
+      }
+    },
+    {
+      "type": "guard",
+      "credential": {
+        "scriptHash": "0241f2d196f52a92fbd2183d03b370c30b6960cfdeae364ffabac889"
+      }
+    }
+  ]
+}
