@@ -1,4 +1,4 @@
-import {Transaction} from 'cardano-hw-interop-lib'
+import {SubTransaction, Transaction} from 'cardano-hw-interop-lib'
 import {
   KesVKey,
   OpCertIssueCounter,
@@ -47,6 +47,17 @@ export type TxSigningParameters = {
   derivationType?: DerivationType
 }
 
+// the witnesses of a sub-transaction alone sign the sub-transaction ID
+export type SubTxSigningParameters = {
+  signingMode: SigningMode
+  subTx: SubTransaction
+  subTxIdHex: string
+  hwSigningFileData: HwSigningData[]
+  network: Network
+  era: CardanoEra
+  derivationType?: DerivationType
+}
+
 export enum NativeScriptDisplayFormat {
   BECH32,
   POLICY_ID,
@@ -63,6 +74,10 @@ export type CryptoProvider = {
   showAddress: (args: ParsedShowAddressArguments) => Promise<void>
   witnessTx: (
     params: TxSigningParameters,
+    changeOutputFiles: HwSigningData[],
+  ) => Promise<TxWitnesses>
+  witnessSubTx: (
+    params: SubTxSigningParameters,
     changeOutputFiles: HwSigningData[],
   ) => Promise<TxWitnesses>
   getXPubKeys: (

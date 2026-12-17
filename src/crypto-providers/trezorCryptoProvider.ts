@@ -816,6 +816,10 @@ export const TrezorCryptoProvider: () => Promise<CryptoProvider> = async () => {
       throw Error(Errors.TrezorDonationUnsupported)
     }
 
+    if (tx.body.subTransactions !== undefined) {
+      throw Error(Errors.TrezorSubTransactionsUnsupported)
+    }
+
     const additionalWitnessRequests =
       prepareAdditionalWitnessRequests(hwSigningFileData)
 
@@ -871,6 +875,9 @@ export const TrezorCryptoProvider: () => Promise<CryptoProvider> = async () => {
       params.txBodyHashHex,
     )
   }
+
+  const witnessSubTx = (): Promise<TxWitnesses> =>
+    Promise.reject(Error(Errors.TrezorSubTransactionsUnsupported))
 
   const prepareVoteDelegations = (
     delegations: CVoteDelegation[],
@@ -1243,6 +1250,7 @@ export const TrezorCryptoProvider: () => Promise<CryptoProvider> = async () => {
     supportsPoolPayerModes,
     showAddress,
     witnessTx,
+    witnessSubTx,
     getXPubKeys,
     signOperationalCertificate,
     signCIP36RegistrationMetaData,

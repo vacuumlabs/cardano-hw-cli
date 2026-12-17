@@ -47,6 +47,7 @@ import {partition} from '../util'
 import {
   CryptoProvider,
   SigningMode,
+  SubTxSigningParameters,
   TxSigningParameters,
   NativeScriptDisplayFormat,
 } from './cryptoProvider'
@@ -1251,42 +1252,150 @@ export const LedgerCryptoProvider: (
     }
   }
 
+  const prepareRequiredTopLevelGuards = (
+    guards: TxTypes.RequiredTopLevelGuard[],
+    signingFiles: HwSigningData[],
+    signingMode: SigningMode,
+  ): LedgerTypes.RequiredTopLevelGuard[] =>
+    guards.map((guard) => ({
+      credential: prepareCredential(
+        guard.credential,
+        signingFiles,
+        signingMode,
+        true,
+      ),
+      datumHex:
+        TxTypes.encodeRequiredTopLevelGuardDatum(guard)?.toString('hex') ??
+        null,
+    }))
+
+  type BodyContext = {
+    signingMode: SigningMode
+    // the signing files that turn key hashes into paths
+    signingFiles: HwSigningData[]
+    changeOutputFiles: HwSigningData[]
+    network: Network
+    isNestedSubTx: boolean
+  }
+
+  const prepareNestedCertificate = (
+    certificate: TxTypes.Certificate,
+    context: BodyContext,
+  ): LedgerTypes.Certificate => {
+    switch (certificate.type) {
+      case TxTypes.CertificateType.POOL_REGISTRATION:
+        throw Error(Errors.NestedSubTxPoolRegistrationNotAllowed)
+      // prepareStakePoolRetirementCert needs the pool key path outside the payer mode
+      case TxTypes.CertificateType.POOL_RETIREMENT:
+        return {
+          type: LedgerTypes.CertificateType.STAKE_POOL_RETIREMENT,
+          params: {
+            poolKeyHash: certificate.poolKeyHash.toString('hex'),
+            retirementEpoch: `${certificate.epoch}`,
+          },
+        }
+      default:
+        return prepareCertificate(
+          certificate,
+          context.signingFiles,
+          context.network,
+          context.signingMode,
+        )
+    }
+  }
+
+  // the fields that a transaction body and a sub-transaction body have in common
+  const prepareSubTxBody = (
+    body: TxTypes.SubTransactionBody,
+    context: BodyContext,
+  ): LedgerTypes.SubTransaction => {
+    const {signingMode, signingFiles, changeOutputFiles, network} = context
+    return {
+      network,
+      inputs: body.inputs.items.map(prepareInput),
+      outputs: body.outputs.map((output) =>
+        prepareOutput(output, network, changeOutputFiles, signingMode),
+      ),
+      ttl: prepareTtl(body.ttl),
+      certificates: body.certificates?.items.map((certificate) =>
+        context.isNestedSubTx
+          ? prepareNestedCertificate(certificate, context)
+          : prepareCertificate(certificate, signingFiles, network, signingMode),
+      ),
+      withdrawals: body.withdrawals?.map((withdrawal) =>
+        prepareWithdrawal(withdrawal, signingFiles, signingMode),
+      ),
+      auxiliaryData: prepareAuxiliaryDataHashHex(body.auxiliaryDataHash),
+      validityIntervalStart: prepareValidityIntervalStart(
+        body.validityIntervalStart,
+      ),
+      mint: body.mint ? prepareTokenBundle(body.mint) : null,
+      scriptDataHashHex: prepareScriptDataHash(body.scriptDataHash),
+      requiredSigners:
+        body.requiredSigners &&
+        prepareRequiredSigners(body.requiredSigners, signingFiles),
+      requiredSignersFormat:
+        body.requiredSigners?.format ===
+        TxTypes.RequiredSignersFormat.CREDENTIALS
+          ? LedgerTypes.RequiredSignersFormat.CREDENTIALS
+          : LedgerTypes.RequiredSignersFormat.KEY_HASHES,
+      includeNetworkId: body.networkId !== undefined,
+      referenceInputs: body.referenceInputs?.items.map(prepareInput),
+      votingProcedures: body.votingProcedures?.map((vv) =>
+        prepareVoterVotes(vv, signingFiles),
+      ),
+      treasury: body.treasury !== undefined ? `${body.treasury}` : undefined,
+      donation: body.donation !== undefined ? `${body.donation}` : undefined,
+      requiredTopLevelGuards:
+        body.requiredTopLevelGuards &&
+        prepareRequiredTopLevelGuards(
+          body.requiredTopLevelGuards,
+          signingFiles,
+          signingMode,
+        ),
+    }
+  }
+
+  // The device does not sign a nested sub-transaction, so it is sent in the unrestricted mode.
+  // Its key hashes are always sent as hashes, never as paths: the signing files do not witness
+  // anything in a nested body, so they would only add unneeded witnesses.
+  const prepareNestedSubTransaction = (
+    subTx: TxTypes.SubTransaction,
+    changeOutputFiles: HwSigningData[],
+    network: Network,
+  ): LedgerTypes.NestedSubTransaction => {
+    return {
+      body: prepareSubTxBody(subTx.body, {
+        signingMode: SigningMode.UNRESTRICTED,
+        signingFiles: [],
+        changeOutputFiles,
+        network,
+        isNestedSubTx: true,
+      }),
+      tagCborSets: subTx.body.inputs.hasTag,
+      witnessSetHex: TxTypes.encodeSubTxWitnessSet(subTx).toString('hex'),
+      auxiliaryDataHex:
+        TxTypes.encodeSubTxAuxiliaryData(subTx)?.toString('hex') ?? null,
+    }
+  }
+
   const ledgerSignTx = async (
     params: TxSigningParameters,
     changeOutputFiles: HwSigningData[],
   ): Promise<LedgerTypes.Witness[]> => {
     const {signingMode, tx, txBodyHashHex, hwSigningFileData, network} = params
 
-    const inputs = tx.body.inputs.items.map(prepareInput)
-    const outputs = tx.body.outputs.map((output) =>
-      prepareOutput(output, network, changeOutputFiles, signingMode),
-    )
+    const subTxBody = prepareSubTxBody(tx.body, {
+      signingMode,
+      signingFiles: hwSigningFileData,
+      changeOutputFiles,
+      network,
+      isNestedSubTx: false,
+    })
     const fee = `${tx.body.fee}`
-    const ttl = prepareTtl(tx.body.ttl)
-    const certificates = tx.body.certificates?.items.map((certificate) =>
-      prepareCertificate(certificate, hwSigningFileData, network, signingMode),
-    )
-    const withdrawals = tx.body.withdrawals?.map((withdrawal) =>
-      prepareWithdrawal(withdrawal, hwSigningFileData, signingMode),
-    )
-    const auxiliaryData = prepareAuxiliaryDataHashHex(tx.body.auxiliaryDataHash)
-    const validityIntervalStart = prepareValidityIntervalStart(
-      tx.body.validityIntervalStart,
-    )
-    const mint = tx.body.mint ? prepareTokenBundle(tx.body.mint) : null
-    const scriptDataHashHex = prepareScriptDataHash(tx.body.scriptDataHash)
     const collateralInputs = tx.body.collateralInputs?.items.map(
       prepareCollateralInput,
     )
-    const requiredSigners =
-      tx.body.requiredSigners &&
-      prepareRequiredSigners(tx.body.requiredSigners, hwSigningFileData)
-    const requiredSignersFormat =
-      tx.body.requiredSigners?.format ===
-      TxTypes.RequiredSignersFormat.CREDENTIALS
-        ? LedgerTypes.RequiredSignersFormat.CREDENTIALS
-        : LedgerTypes.RequiredSignersFormat.KEY_HASHES
-    const includeNetworkId = tx.body.networkId !== undefined
     const collateralOutput = tx.body.collateralReturnOutput
       ? prepareOutput(
           tx.body.collateralReturnOutput,
@@ -1299,14 +1408,9 @@ export const LedgerCryptoProvider: (
       tx.body.totalCollateral !== undefined
         ? `${tx.body.totalCollateral}`
         : undefined
-    const referenceInputs = tx.body.referenceInputs?.items.map(prepareInput)
-    const votingProcedures = tx.body.votingProcedures?.map((vv) =>
-      prepareVoterVotes(vv, hwSigningFileData),
+    const subTransactions = tx.body.subTransactions?.items.map((subTx) =>
+      prepareNestedSubTransaction(subTx, changeOutputFiles, network),
     )
-    const treasury =
-      tx.body.treasury !== undefined ? `${tx.body.treasury}` : undefined
-    const donation =
-      tx.body.donation !== undefined ? `${tx.body.donation}` : undefined
 
     const additionalWitnessRequests =
       prepareAdditionalWitnessRequests(hwSigningFileData)
@@ -1319,27 +1423,12 @@ export const LedgerCryptoProvider: (
       const response = await ledger.signTransaction({
         signingMode: signingModeToLedgerType(signingMode),
         tx: {
-          network,
-          inputs,
-          outputs,
+          ...subTxBody,
           fee,
-          ttl,
-          certificates,
-          withdrawals,
-          auxiliaryData,
-          validityIntervalStart,
-          mint,
-          scriptDataHashHex,
           collateralInputs,
-          requiredSigners,
-          requiredSignersFormat,
-          includeNetworkId,
           collateralOutput,
           totalCollateral,
-          referenceInputs,
-          votingProcedures,
-          treasury,
-          donation,
+          subTransactions,
         },
         additionalWitnessPaths: additionalWitnessRequests,
         options: {
@@ -1369,6 +1458,51 @@ export const LedgerCryptoProvider: (
       ledgerWitnesses,
       params.hwSigningFileData,
       params.txBodyHashHex,
+    )
+  }
+
+  // the device signs the sub-transaction ID
+  const ledgerSignSubTx = async (
+    params: SubTxSigningParameters,
+    changeOutputFiles: HwSigningData[],
+  ): Promise<LedgerTypes.Witness[]> => {
+    const {signingMode, subTx, subTxIdHex, hwSigningFileData, network} = params
+
+    try {
+      const response = await ledger.signSubTransaction({
+        signingMode: signingModeToLedgerType(signingMode),
+        tx: prepareSubTxBody(subTx.body, {
+          signingMode,
+          signingFiles: hwSigningFileData,
+          changeOutputFiles,
+          network,
+          isNestedSubTx: false,
+        }),
+        additionalWitnessPaths:
+          prepareAdditionalWitnessRequests(hwSigningFileData),
+        options: {
+          tagCborSets: subTx.body.inputs.hasTag,
+        },
+      })
+      if (response.txHashHex !== subTxIdHex) {
+        throw Error(Errors.TxSerializationMismatchError)
+      }
+      return response.witnesses
+    } catch (err) {
+      throw Error(failedMsg(err))
+    }
+  }
+
+  const witnessSubTx = async (
+    params: SubTxSigningParameters,
+    changeOutputFiles: HwSigningData[],
+  ): Promise<TxWitnesses> => {
+    // ledgerSignSubTx gives the details of its errors already
+    const ledgerWitnesses = await ledgerSignSubTx(params, changeOutputFiles)
+    return createWitnesses(
+      ledgerWitnesses,
+      params.hwSigningFileData,
+      params.subTxIdHex,
     )
   }
 
@@ -1827,6 +1961,7 @@ export const LedgerCryptoProvider: (
     supportsPoolPayerModes,
     showAddress,
     witnessTx,
+    witnessSubTx,
     getXPubKeys,
     signOperationalCertificate,
     signCIP36RegistrationMetaData,

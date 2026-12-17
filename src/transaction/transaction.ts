@@ -5,7 +5,7 @@ import {
   TxWitnessShelleyData,
   TxWitnessKeys,
 } from './txTypes'
-import {encodeCbor} from '../util'
+import {encodeCbor, untagSet} from '../util'
 
 type WitnessSet = Map<number, unknown[]>
 
@@ -37,10 +37,12 @@ const TxShelleyWitnessData = (
   signature: Buffer,
 ): TxWitnessShelleyData => [publicKey, signature]
 
-export const containsVKeyWitnesses = (tx: InteropLib.Transaction): boolean => {
+export const containsVKeyWitnesses = (
+  tx: InteropLib.Transaction | InteropLib.SubTransaction,
+): boolean => {
   const witnessSet = _parseWitnessSet(tx.witnessSet)
-  const shelleyWitnesses = witnessSet.get(TxWitnessKeys.SHELLEY) ?? []
-  const byronWitnesses = witnessSet.get(TxWitnessKeys.BYRON) ?? []
+  const shelleyWitnesses = untagSet(witnessSet.get(TxWitnessKeys.SHELLEY)) ?? []
+  const byronWitnesses = untagSet(witnessSet.get(TxWitnessKeys.BYRON)) ?? []
   return [...shelleyWitnesses, ...byronWitnesses].length > 0
 }
 

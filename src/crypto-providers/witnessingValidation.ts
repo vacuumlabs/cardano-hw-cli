@@ -1,15 +1,14 @@
-import {
-  CertificateType,
-  TransactionBody,
-  Uint,
-  VoterType,
-} from 'cardano-hw-interop-lib'
+import {CertificateType, Uint, VoterType} from 'cardano-hw-interop-lib'
 import {Errors} from '../errors'
 import {HwSigningData} from '../command-parser/argTypes'
-import {SigningMode, TxSigningParameters} from './cryptoProvider'
-import {classifyPath, filterSigningFiles, PathTypes} from './util'
+import {
+  SigningMode,
+  SubTxSigningParameters,
+  TxSigningParameters,
+} from './cryptoProvider'
+import {AnyTxBody, classifyPath, filterSigningFiles, PathTypes} from './util'
 
-const _countWitnessableItemsForOrdinaryMode = (body: TransactionBody) => {
+const _countWitnessableItemsForOrdinaryMode = (body: AnyTxBody) => {
   let numDRepItems = 0
   let numCommitteeColdItems = 0
   let numCommitteeHotItems = 0
@@ -64,7 +63,7 @@ const _countWitnessableItemsForOrdinaryMode = (body: TransactionBody) => {
 }
 
 const validateOrdinaryWitnesses = (
-  body: TransactionBody,
+  body: AnyTxBody,
   hwSigningFileData: HwSigningData[],
 ) => {
   const {
@@ -104,7 +103,7 @@ const validateOrdinaryWitnesses = (
 }
 
 const validatePoolOwnerWitnesses = (
-  body: TransactionBody,
+  body: AnyTxBody,
   hwSigningFileData: HwSigningData[],
 ) => {
   const {
@@ -151,7 +150,7 @@ const validatePoolOwnerWitnesses = (
 }
 
 const validatePoolOperatorWitnesses = (
-  body: TransactionBody,
+  body: AnyTxBody,
   hwSigningFileData: HwSigningData[],
 ) => {
   const {
@@ -195,7 +194,7 @@ const validatePoolOperatorWitnesses = (
 // (_poolPayerWitnessPolicy) and would reject the whole transaction over any other signing file,
 // so we report it here instead.
 const validatePoolPayerWitnesses = (
-  body: TransactionBody,
+  body: AnyTxBody,
   hwSigningFileData: HwSigningData[],
 ) => {
   const {
@@ -244,7 +243,7 @@ const validatePoolPayerWitnesses = (
 }
 
 const validateMultisigWitnesses = (
-  body: TransactionBody,
+  body: AnyTxBody,
   hwSigningFileData: HwSigningData[],
 ) => {
   const {
@@ -281,7 +280,7 @@ const validateMultisigWitnesses = (
 }
 
 const validatePlutusWitnesses = (
-  body: TransactionBody,
+  body: AnyTxBody,
   hwSigningFileData: HwSigningData[],
 ) => {
   const {poolColdSigningFiles} = filterSigningFiles(hwSigningFileData)
@@ -304,7 +303,7 @@ const validateNetworkId = (
 // checks: the device shows every transaction element and trusts the expert user to review them.
 // The only invariant the Ledger app keeps is that a pool registration certificate must not be
 // present (those have their own dedicated signing modes), so that is all we enforce here.
-const validateUnrestrictedWitnesses = (body: TransactionBody): void => {
+const validateUnrestrictedWitnesses = (body: AnyTxBody): void => {
   const hasPoolRegistrationCert = body.certificates?.items.some(
     (cert) => cert.type === CertificateType.POOL_REGISTRATION,
   )
@@ -313,12 +312,20 @@ const validateUnrestrictedWitnesses = (body: TransactionBody): void => {
   }
 }
 
-const validateWitnessing = (params: TxSigningParameters): void => {
+const validateWitnessing = (
+  params: TxSigningParameters | SubTxSigningParameters,
+): void => {
   // verifies whether signing parameters correspond to each other
-  const {body} = params.tx
+  const body: AnyTxBody = 'tx' in params ? params.tx.body : params.subTx.body
   const {hwSigningFileData} = params
 
   validateNetworkId(params.network.networkId, body.networkId)
+  // the device signs the nested bodies with the top-level network id
+  if ('tx' in params) {
+    params.tx.body.subTransactions?.items.forEach((subTx) =>
+      validateNetworkId(params.network.networkId, subTx.body.networkId),
+    )
+  }
 
   switch (params.signingMode) {
     case SigningMode.ORDINARY_TRANSACTION:

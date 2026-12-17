@@ -5,6 +5,7 @@ import {
   CryptoProvider,
   NativeScriptDisplayFormat,
   SigningMode,
+  SubTxSigningParameters,
   TxSigningParameters,
 } from './crypto-providers/cryptoProvider'
 import {
@@ -37,17 +38,20 @@ import {
   PathTypes,
   areHwSigningDataNonByron,
   determineSigningMode,
+  determineSubTxSigningMode,
   getTxBodyHash,
+  getSubTxBodyHash,
   pathEquals,
   getAddressAttributes,
 } from './crypto-providers/util'
 import {Errors} from './errors'
 import {parseOpCertIssueCounterFile} from './command-parser/parsers'
-import {CIP36_VOTING_PURPOSE_CATALYST} from './constants'
+import {CIP36_VOTING_PURPOSE_CATALYST, subTxEnvelopeTypes} from './constants'
 import {validateWitnessing} from './crypto-providers/witnessingValidation'
 import {validateTxBeforeWitnessing} from './transaction/transactionValidation'
 import {AddressType, Cbor, CVoteDelegation} from './basicTypes'
 import {KeystoneCryptoProvider} from './crypto-providers/keystoneCryptoProvider'
+import {TxWitnesses} from './transaction/txTypes'
 
 const promiseTimeout = <T>(promise: Promise<T>, ms: number): Promise<T> => {
   const timeout: Promise<T> = new Promise((resolve, reject) => {
@@ -197,22 +201,13 @@ const CommandExecutor = async () => {
     console.log(scriptHashHex)
   }
 
-  const createTxWitnesses = async (args: ParsedTransactionWitnessArguments) => {
-    validateTxBeforeWitnessing(args.txFileData.cborHex, {
-      allowUnrestrictedMode: args.allowUnrestrictedMode,
-    })
-    const txCbor = Buffer.from(args.txFileData.cborHex, 'hex')
-    const tx = InteropLib.decodeTx(txCbor)
-
-    const {era} = args.txFileData
-    const signingMode = determineSigningMode(
-      tx.body,
-      args.hwSigningFileData,
-      await cryptoProvider.supportsPoolPayerModes(),
-    )
-    // Unrestricted mode is auto-applied when the tx requires it. Refuse to sign unless the user
-    // explicitly authorized it via --allow-unrestricted-mode, and verify the connected device/app
-    // can actually honor it.
+  // Unrestricted mode is auto-applied when the tx requires it. Refuse to sign unless the user
+  // explicitly authorized it via --allow-unrestricted-mode, and verify the connected device/app
+  // can actually honor it.
+  const assertUnrestrictedModeAllowed = async (
+    signingMode: SigningMode,
+    args: ParsedTransactionWitnessArguments,
+  ): Promise<void> => {
     if (signingMode === SigningMode.UNRESTRICTED) {
       if (!args.allowUnrestrictedMode) {
         throw Error(Errors.UnrestrictedModeRequiredError)
@@ -221,20 +216,75 @@ const CommandExecutor = async () => {
         throw Error(Errors.UnrestrictedModeUnsupportedByDeviceError)
       }
     }
+  }
+
+  const witnessTx = async (
+    args: ParsedTransactionWitnessArguments,
+    txCbor: Buffer,
+  ): Promise<TxWitnesses> => {
+    const tx = InteropLib.decodeTx(txCbor)
+    // the signing mode depends only on the top-level body, not on nested sub-transactions
+    const signingMode = determineSigningMode(
+      tx.body,
+      args.hwSigningFileData,
+      await cryptoProvider.supportsPoolPayerModes(),
+    )
+    await assertUnrestrictedModeAllowed(signingMode, args)
     const signingParameters: TxSigningParameters = {
       signingMode,
       tx,
       txBodyHashHex: getTxBodyHash(tx.body),
       hwSigningFileData: args.hwSigningFileData,
       network: args.network,
-      era,
+      era: args.txFileData.era,
       derivationType: args.derivationType,
     }
     validateWitnessing(signingParameters)
-    const {byronWitnesses, shelleyWitnesses} = await cryptoProvider.witnessTx(
+    return cryptoProvider.witnessTx(
       signingParameters,
       args.changeOutputKeyFileData,
     )
+  }
+
+  // cardano-cli adds the witnesses to the sub-transaction with `sub-transaction assemble`
+  const witnessSubTx = async (
+    args: ParsedTransactionWitnessArguments,
+    subTxCbor: Buffer,
+  ): Promise<TxWitnesses> => {
+    const subTx = InteropLib.decodeSubTx(subTxCbor)
+    const signingMode = determineSubTxSigningMode(
+      subTx.body,
+      args.hwSigningFileData,
+    )
+    await assertUnrestrictedModeAllowed(signingMode, args)
+    const signingParameters: SubTxSigningParameters = {
+      signingMode,
+      subTx,
+      subTxIdHex: getSubTxBodyHash(subTx.body),
+      hwSigningFileData: args.hwSigningFileData,
+      network: args.network,
+      era: args.txFileData.era,
+      derivationType: args.derivationType,
+    }
+    validateWitnessing(signingParameters)
+    return cryptoProvider.witnessSubTx(
+      signingParameters,
+      args.changeOutputKeyFileData,
+    )
+  }
+
+  const createTxWitnesses = async (args: ParsedTransactionWitnessArguments) => {
+    const isSubTx = subTxEnvelopeTypes.includes(args.txFileData.envelopeType)
+    validateTxBeforeWitnessing(args.txFileData.cborHex, {
+      allowUnrestrictedMode: args.allowUnrestrictedMode,
+      isSubTx,
+    })
+    const txCbor = Buffer.from(args.txFileData.cborHex, 'hex')
+
+    const {era} = args.txFileData
+    const {byronWitnesses, shelleyWitnesses} = isSubTx
+      ? await witnessSubTx(args, txCbor)
+      : await witnessTx(args, txCbor)
     const txWitnesses = [...byronWitnesses, ...shelleyWitnesses]
 
     const txWitnessOutputs: (WitnessOutput | undefined)[] = []
