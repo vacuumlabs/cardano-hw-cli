@@ -142,6 +142,9 @@ export const KeystoneCryptoProvider: (
     if (params.tx.body.directDeposits !== undefined) {
       throw Error(Errors.KeystoneDirectDepositsUnsupported)
     }
+    if (params.tx.body.accountBalanceIntervals !== undefined) {
+      throw Error(Errors.KeystoneAccountBalanceIntervalsUnsupported)
+    }
     try {
       const {walletMFP} = await keystone.getDeviceInfo()
       const {tx, hwSigningFileData} = params

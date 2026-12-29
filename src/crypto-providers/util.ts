@@ -399,7 +399,9 @@ const hasPlutusOnlyFields = (txBody: AnyTxBody): boolean =>
 
 // Transaction body fields rejected by the pool payer signing modes.
 const hasFieldsNotAllowedInPayerModes = (txBody: AnyTxBody): boolean =>
-  txBody.subTransactions != null || txBody.directDeposits != null
+  txBody.subTransactions != null ||
+  txBody.directDeposits != null ||
+  txBody.accountBalanceIntervals != null
 
 // A pool retirement certificate whose pool key hash matches no signing file can only be sent to
 // the device as a hash, which every signing mode except POOL_RETIREMENT_AS_PAYER rejects.

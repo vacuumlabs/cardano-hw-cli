@@ -120,6 +120,13 @@ const makeTx = (
     } as InteropLib.TransactionBody['certificates'],
     withdrawals: [{rewardAccount, amount: BigInt(5) as InteropLib.Uint}],
     directDeposits: [{rewardAccount, amount: BigInt(6) as InteropLib.Uint}],
+    accountBalanceIntervals: [
+      {
+        rewardAccount,
+        type: InteropLib.AccountBalanceIntervalType.EXACT,
+        balance: BigInt(7) as InteropLib.Uint,
+      },
+    ],
     votingProcedures: [
       vote({type: InteropLib.VoterType.DREP_KEY, hash: testKeyHash}),
       vote({type: InteropLib.VoterType.STAKE_POOL, hash: testKeyHash}),
@@ -283,6 +290,13 @@ describe('Ledger: sub-transactions and required top-level guards', () => {
     assert.deepStrictEqual(body.directDeposits, [
       {stakeCredential: keyHashCredential, amount: '6'},
     ])
+    assert.deepStrictEqual(body.accountBalanceIntervals, [
+      {
+        type: LedgerTypes.AccountBalanceIntervalType.EXACT,
+        stakeCredential: keyHashCredential,
+        balance: '7',
+      },
+    ])
     assert.deepStrictEqual(
       body.votingProcedures?.map((voterVotes) => voterVotes.voter),
       [
@@ -424,6 +438,76 @@ describe('Ledger: sub-transactions and required top-level guards', () => {
       multisigTx.directDeposits,
       ledgerTx.directDeposits?.slice(0, 1),
     )
+  })
+
+  it('maps each type of account balance interval', async () => {
+    const tx = InteropLib.decodeTx(Buffer.from(ordinaryTxCborHex, 'hex'))
+    const uint = (n: number) => BigInt(n) as InteropLib.Uint
+    const account = (accountHex: string) =>
+      Buffer.from(accountHex, 'hex') as InteropLib.RewardAccount
+    const thirdPartyKeyHashHex = 'ab'.repeat(28)
+    const keyHashCredential = {
+      type: LedgerTypes.CredentialParamsType.KEY_HASH,
+      keyHashHex: thirdPartyKeyHashHex,
+    }
+    const {tx: ledgerTx} = await witness({
+      ...tx,
+      body: {
+        ...tx.body,
+        accountBalanceIntervals: [
+          {
+            rewardAccount: account(`e0${thirdPartyKeyHashHex}`),
+            type: InteropLib.AccountBalanceIntervalType.EXACT,
+            balance: uint(0),
+          },
+          {
+            rewardAccount: account(`e0${testKeyHashHex}`),
+            type: InteropLib.AccountBalanceIntervalType.LOWER_BOUND,
+            lowerBound: uint(5),
+          },
+          {
+            rewardAccount: account(`f0${scriptHashHex}`),
+            type: InteropLib.AccountBalanceIntervalType.UPPER_BOUND,
+            upperBound: uint(6),
+          },
+          {
+            rewardAccount: account(`e0${thirdPartyKeyHashHex}`),
+            type: InteropLib.AccountBalanceIntervalType.BOTH_BOUNDS,
+            lowerBound: uint(5),
+            upperBound: uint(6),
+          },
+        ],
+      },
+    })
+    assert.deepStrictEqual(ledgerTx.accountBalanceIntervals, [
+      {
+        type: LedgerTypes.AccountBalanceIntervalType.EXACT,
+        stakeCredential: keyHashCredential,
+        balance: '0',
+      },
+      {
+        type: LedgerTypes.AccountBalanceIntervalType.LOWER_BOUND,
+        stakeCredential: {
+          type: LedgerTypes.CredentialParamsType.KEY_PATH,
+          keyPath: paymentPath,
+        },
+        lowerBound: '5',
+      },
+      {
+        type: LedgerTypes.AccountBalanceIntervalType.UPPER_BOUND,
+        stakeCredential: {
+          type: LedgerTypes.CredentialParamsType.SCRIPT_HASH,
+          scriptHashHex,
+        },
+        upperBound: '6',
+      },
+      {
+        type: LedgerTypes.AccountBalanceIntervalType.BOTH_BOUNDS,
+        stakeCredential: keyHashCredential,
+        lowerBound: '5',
+        upperBound: '6',
+      },
+    ])
   })
 
   it('rejects a pool registration certificate in a nested sub-transaction body', async () => {

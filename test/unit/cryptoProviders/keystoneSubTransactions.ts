@@ -16,6 +16,11 @@ const rewardAccount = Buffer.from(
   `e0${'ab'.repeat(28)}`,
   'hex',
 ) as InteropLib.RewardAccount
+const accountBalanceInterval: InteropLib.AccountBalanceInterval = {
+  rewardAccount,
+  type: InteropLib.AccountBalanceIntervalType.EXACT,
+  balance: BigInt(1) as InteropLib.Uint,
+}
 
 const witness = async (tx: InteropLib.Transaction) => {
   // the transport is not used: the provider rejects the transaction before it
@@ -53,6 +58,11 @@ describe('Keystone: unsupported transaction fields', () => {
         directDeposits: [{rewardAccount, amount: BigInt(1) as InteropLib.Uint}],
       },
       message: Errors.KeystoneDirectDepositsUnsupported,
+    },
+    {
+      testName: 'account balance intervals',
+      fields: {accountBalanceIntervals: [accountBalanceInterval]},
+      message: Errors.KeystoneAccountBalanceIntervalsUnsupported,
     },
   ]
   for (const {testName, fields, message} of unsupportedFields) {

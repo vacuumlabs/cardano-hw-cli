@@ -824,6 +824,10 @@ export const TrezorCryptoProvider: () => Promise<CryptoProvider> = async () => {
       throw Error(Errors.TrezorDirectDepositsUnsupported)
     }
 
+    if (tx.body.accountBalanceIntervals !== undefined) {
+      throw Error(Errors.TrezorAccountBalanceIntervalsUnsupported)
+    }
+
     const additionalWitnessRequests =
       prepareAdditionalWitnessRequests(hwSigningFileData)
 
