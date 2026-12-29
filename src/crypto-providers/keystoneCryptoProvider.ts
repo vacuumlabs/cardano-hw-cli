@@ -145,6 +145,9 @@ export const KeystoneCryptoProvider: (
     if (params.tx.body.accountBalanceIntervals !== undefined) {
       throw Error(Errors.KeystoneAccountBalanceIntervalsUnsupported)
     }
+    if (params.tx.body.startingAccountBalanceIntervals !== undefined) {
+      throw Error(Errors.KeystoneStartingAccountBalanceIntervalsUnsupported)
+    }
     try {
       const {walletMFP} = await keystone.getDeviceInfo()
       const {tx, hwSigningFileData} = params

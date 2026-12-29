@@ -64,6 +64,11 @@ describe('Keystone: unsupported transaction fields', () => {
       fields: {accountBalanceIntervals: [accountBalanceInterval]},
       message: Errors.KeystoneAccountBalanceIntervalsUnsupported,
     },
+    {
+      testName: 'starting account balance intervals',
+      fields: {startingAccountBalanceIntervals: [accountBalanceInterval]},
+      message: Errors.KeystoneStartingAccountBalanceIntervalsUnsupported,
+    },
   ]
   for (const {testName, fields, message} of unsupportedFields) {
     it(`rejects ${testName}`, async () => {

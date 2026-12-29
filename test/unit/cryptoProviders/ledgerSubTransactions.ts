@@ -510,6 +510,34 @@ describe('Ledger: sub-transactions and required top-level guards', () => {
     ])
   })
 
+  it('maps starting account balance intervals', async () => {
+    const tx = InteropLib.decodeTx(Buffer.from(ordinaryTxCborHex, 'hex'))
+    const {tx: ledgerTx} = await witness({
+      ...tx,
+      body: {
+        ...tx.body,
+        startingAccountBalanceIntervals: [
+          {
+            rewardAccount,
+            type: InteropLib.AccountBalanceIntervalType.LOWER_BOUND,
+            lowerBound: BigInt(5) as InteropLib.Uint,
+          },
+        ],
+      },
+    })
+    assert.deepStrictEqual(ledgerTx.startingAccountBalanceIntervals, [
+      {
+        type: LedgerTypes.AccountBalanceIntervalType.LOWER_BOUND,
+        stakeCredential: {
+          type: LedgerTypes.CredentialParamsType.KEY_PATH,
+          keyPath: paymentPath,
+        },
+        lowerBound: '5',
+      },
+    ])
+    assert.strictEqual(ledgerTx.accountBalanceIntervals, undefined)
+  })
+
   it('rejects a pool registration certificate in a nested sub-transaction body', async () => {
     const poolRegistrationTx = InteropLib.decodeTx(
       Buffer.from(

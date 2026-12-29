@@ -77,6 +77,8 @@ export const enum Errors {
   KeystoneDirectDepositsUnsupported = 'Keystone does not support direct deposits',
   TrezorAccountBalanceIntervalsUnsupported = 'Trezor does not support account balance intervals',
   KeystoneAccountBalanceIntervalsUnsupported = 'Keystone does not support account balance intervals',
+  TrezorStartingAccountBalanceIntervalsUnsupported = 'Trezor does not support starting account balance intervals',
+  KeystoneStartingAccountBalanceIntervalsUnsupported = 'Keystone does not support starting account balance intervals',
   TrezorGuardNativeScriptUnsupported = 'Trezor does not support the guard native script type',
   InvalidInputError = 'Invalid input',
   InvalidCollateralInputError = 'Invalid collateral input',

@@ -828,6 +828,10 @@ export const TrezorCryptoProvider: () => Promise<CryptoProvider> = async () => {
       throw Error(Errors.TrezorAccountBalanceIntervalsUnsupported)
     }
 
+    if (tx.body.startingAccountBalanceIntervals !== undefined) {
+      throw Error(Errors.TrezorStartingAccountBalanceIntervalsUnsupported)
+    }
+
     const additionalWitnessRequests =
       prepareAdditionalWitnessRequests(hwSigningFileData)
 

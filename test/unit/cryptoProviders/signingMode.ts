@@ -366,6 +366,7 @@ describe('determineSigningMode', () => {
       ...decodeTx(Buffer.from(ordinaryTxCborHex, 'hex')).body,
       directDeposits: [withdrawalWithRewardAccount(0xe0, 'ab'.repeat(28))],
       accountBalanceIntervals: [thirdPartyAccountBalanceInterval],
+      startingAccountBalanceIntervals: [thirdPartyAccountBalanceInterval],
     }
     assert.strictEqual(
       determineSigningMode(body, [paymentSigningFile]),
@@ -497,6 +498,7 @@ describe('determineSigningMode with pool payer modes', () => {
     const fields: Partial<TransactionBody>[] = [
       {directDeposits: [withdrawalWithRewardAccount(0xe0, 'ab'.repeat(28))]},
       {accountBalanceIntervals: [thirdPartyAccountBalanceInterval]},
+      {startingAccountBalanceIntervals: [thirdPartyAccountBalanceInterval]},
     ]
     for (const field of fields) {
       assert.strictEqual(

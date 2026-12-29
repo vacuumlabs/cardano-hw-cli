@@ -1473,6 +1473,10 @@ export const LedgerCryptoProvider: (
     const subTransactions = tx.body.subTransactions?.items.map((subTx) =>
       prepareNestedSubTransaction(subTx, changeOutputFiles, network),
     )
+    const startingAccountBalanceIntervals =
+      tx.body.startingAccountBalanceIntervals?.map((interval) =>
+        prepareAccountBalanceInterval(interval, hwSigningFileData, signingMode),
+      )
 
     const additionalWitnessRequests =
       prepareAdditionalWitnessRequests(hwSigningFileData)
@@ -1491,6 +1495,7 @@ export const LedgerCryptoProvider: (
           collateralOutput,
           totalCollateral,
           subTransactions,
+          startingAccountBalanceIntervals,
         },
         additionalWitnessPaths: additionalWitnessRequests,
         options: {
