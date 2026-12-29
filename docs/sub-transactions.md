@@ -63,12 +63,12 @@ A transaction with sub-transactions is witnessed as usual with `transaction witn
 The signing mode of the top-level body does not apply to the sub-transaction bodies, and hw-cli decides the signing mode only from the top-level body. The device does not sign a sub-transaction body in the top-level transaction, so the signing files do not apply to it. hw-cli sends these elements of a sub-transaction body:
 
 - inputs without a path;
-- key credentials (in certificates, withdrawals, DReps, voters, pool retirements, guards and required top-level guards) as key hashes, also if a signing file matches the key. Script credentials are sent as script hashes;
+- key credentials as key hashes, also if a signing file matches the key. Script credentials are sent as script hashes;
 - an output as an own output if a `--change-output-key-file` gives its address (as for change outputs), in all signing modes. An address with a script payment part is never an own output.
 
 hw-cli rejects a transaction if a sub-transaction body contains a pool registration certificate.
 
-The parser of hw-cli rejects a sub-transaction body with a fee, collateral fields or sub-transactions.
+The parser of hw-cli rejects a sub-transaction body with a fee, collateral fields, sub-transactions or starting account balance intervals.
 
 `transaction transform` does not change a nested sub-transaction, because it is already signed: an issue in a nested sub-transaction is unfixable. It does not transform a sub-transaction file with vkey witnesses either. Use `cardano-cli ... --out-canonical-cbor` for all transactions and sub-transactions instead.
 
@@ -78,6 +78,6 @@ A required top-level guard of a sub-transaction alone is sent to the device as a
 
 ## Limitations
 
-- The Dijkstra body fields `20` (proposal procedures), `25`, `26` and `27` are not supported.
+- The body field `20` (proposal procedures) is not supported.
 - `transaction transform` cannot recompute the script data hash of a sub-transaction with PlutusV4 scripts.
 - The author of a sub-transaction must build it with `--out-canonical-cbor` if a hardware wallet will witness the top-level transaction that contains it. A signed sub-transaction cannot be changed. cardano-cli does not build a canonical top-level transaction that contains a non-canonical sub-transaction, and hw-cli rejects such a top-level transaction.
