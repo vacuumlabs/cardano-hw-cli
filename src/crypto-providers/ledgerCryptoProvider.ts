@@ -1269,6 +1269,20 @@ export const LedgerCryptoProvider: (
         null,
     }))
 
+  const prepareDirectDeposit = (
+    directDeposit: TxTypes.DirectDeposit,
+    signingFiles: HwSigningData[],
+    signingMode: SigningMode,
+  ): LedgerTypes.DirectDeposit => ({
+    stakeCredential: prepareCredential(
+      rewardAccountToStakeCredential(directDeposit.rewardAccount),
+      signingFiles,
+      signingMode,
+      true,
+    ),
+    amount: `${directDeposit.amount}`,
+  })
+
   type BodyContext = {
     signingMode: SigningMode
     // the signing files that turn key hashes into paths
@@ -1353,6 +1367,9 @@ export const LedgerCryptoProvider: (
           signingFiles,
           signingMode,
         ),
+      directDeposits: body.directDeposits?.map((directDeposit) =>
+        prepareDirectDeposit(directDeposit, signingFiles, signingMode),
+      ),
     }
   }
 

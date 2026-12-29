@@ -119,6 +119,7 @@ const makeTx = (
       hasTag: true,
     } as InteropLib.TransactionBody['certificates'],
     withdrawals: [{rewardAccount, amount: BigInt(5) as InteropLib.Uint}],
+    directDeposits: [{rewardAccount, amount: BigInt(6) as InteropLib.Uint}],
     votingProcedures: [
       vote({type: InteropLib.VoterType.DREP_KEY, hash: testKeyHash}),
       vote({type: InteropLib.VoterType.STAKE_POOL, hash: testKeyHash}),
@@ -279,6 +280,9 @@ describe('Ledger: sub-transactions and required top-level guards', () => {
     assert.deepStrictEqual(body.withdrawals, [
       {stakeCredential: keyHashCredential, amount: '5'},
     ])
+    assert.deepStrictEqual(body.directDeposits, [
+      {stakeCredential: keyHashCredential, amount: '6'},
+    ])
     assert.deepStrictEqual(
       body.votingProcedures?.map((voterVotes) => voterVotes.voter),
       [
@@ -370,6 +374,55 @@ describe('Ledger: sub-transactions and required top-level guards', () => {
     assert.deepStrictEqual(
       ledgerTx.inputs.map((input) => input.path),
       [null],
+    )
+  })
+
+  it('maps direct deposits with a path if a signing file matches the account', async () => {
+    const tx = InteropLib.decodeTx(Buffer.from(ordinaryTxCborHex, 'hex'))
+    const thirdPartyKeyHashHex = 'ab'.repeat(28)
+    const directDeposits = [
+      `e0${thirdPartyKeyHashHex}`,
+      `e0${testKeyHashHex}`,
+      `f0${scriptHashHex}`,
+    ].map((accountHex, i) => ({
+      rewardAccount: Buffer.from(accountHex, 'hex') as InteropLib.RewardAccount,
+      amount: BigInt(i) as InteropLib.Uint,
+    }))
+    const {tx: ledgerTx} = await witness({
+      ...tx,
+      body: {...tx.body, directDeposits},
+    })
+    assert.deepStrictEqual(ledgerTx.directDeposits, [
+      {
+        stakeCredential: {
+          type: LedgerTypes.CredentialParamsType.KEY_HASH,
+          keyHashHex: thirdPartyKeyHashHex,
+        },
+        amount: '0',
+      },
+      {
+        stakeCredential: {
+          type: LedgerTypes.CredentialParamsType.KEY_PATH,
+          keyPath: paymentPath,
+        },
+        amount: '1',
+      },
+      {
+        stakeCredential: {
+          type: LedgerTypes.CredentialParamsType.SCRIPT_HASH,
+          scriptHashHex,
+        },
+        amount: '2',
+      },
+    ])
+
+    const {tx: multisigTx} = await witness(
+      {...tx, body: {...tx.body, directDeposits: directDeposits.slice(0, 1)}},
+      SigningMode.MULTISIG_TRANSACTION,
+    )
+    assert.deepStrictEqual(
+      multisigTx.directDeposits,
+      ledgerTx.directDeposits?.slice(0, 1),
     )
   })
 

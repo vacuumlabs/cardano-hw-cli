@@ -139,6 +139,9 @@ export const KeystoneCryptoProvider: (
     if (params.tx.body.subTransactions !== undefined) {
       throw Error(Errors.KeystoneSubTransactionsUnsupported)
     }
+    if (params.tx.body.directDeposits !== undefined) {
+      throw Error(Errors.KeystoneDirectDepositsUnsupported)
+    }
     try {
       const {walletMFP} = await keystone.getDeviceInfo()
       const {tx, hwSigningFileData} = params

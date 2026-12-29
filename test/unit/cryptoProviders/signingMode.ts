@@ -352,6 +352,21 @@ describe('determineSigningMode', () => {
     })
     assert.strictEqual(determineSigningMode(body, []), SigningMode.UNRESTRICTED)
   })
+
+  it('keeps the signing mode for fields with third-party accounts', () => {
+    const body: TransactionBody = {
+      ...decodeTx(Buffer.from(ordinaryTxCborHex, 'hex')).body,
+      directDeposits: [withdrawalWithRewardAccount(0xe0, 'ab'.repeat(28))],
+    }
+    assert.strictEqual(
+      determineSigningMode(body, [paymentSigningFile]),
+      SigningMode.ORDINARY_TRANSACTION,
+    )
+    assert.strictEqual(
+      determineSigningMode(body, [multisigSigningFile]),
+      SigningMode.MULTISIG_TRANSACTION,
+    )
+  })
 })
 
 describe('determineSigningMode with pool payer modes', () => {
@@ -467,6 +482,22 @@ describe('determineSigningMode with pool payer modes', () => {
       ),
       SigningMode.ORDINARY_TRANSACTION,
     )
+  })
+
+  it('keeps ORDINARY_TRANSACTION for a hash-form retirement with fields that the payer mode does not allow', () => {
+    const fields: Partial<TransactionBody>[] = [
+      {directDeposits: [withdrawalWithRewardAccount(0xe0, 'ab'.repeat(28))]},
+    ]
+    for (const field of fields) {
+      assert.strictEqual(
+        determineSigningMode(
+          {...bodyWithCertificates([poolRetirement]), ...field},
+          [paymentSigningFile],
+          true,
+        ),
+        SigningMode.ORDINARY_TRANSACTION,
+      )
+    }
   })
 
   it('keeps ORDINARY_TRANSACTION for a hash-form retirement with no payment signing file', () => {

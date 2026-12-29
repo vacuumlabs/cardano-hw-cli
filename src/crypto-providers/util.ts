@@ -397,6 +397,10 @@ const hasPlutusOnlyFields = (txBody: AnyTxBody): boolean =>
   txBody.totalCollateral != null ||
   txBody.referenceInputs != null
 
+// Transaction body fields rejected by the pool payer signing modes.
+const hasFieldsNotAllowedInPayerModes = (txBody: AnyTxBody): boolean =>
+  txBody.subTransactions != null || txBody.directDeposits != null
+
 // A pool retirement certificate whose pool key hash matches no signing file can only be sent to
 // the device as a hash, which every signing mode except POOL_RETIREMENT_AS_PAYER rejects.
 const poolRetirementCertsWithoutColdKey = (
@@ -461,9 +465,8 @@ const determineSigningMode = (
   // keep the pre-payer selection, so behavior and error messages stay exactly as they were.
   supportsPoolPayerModes = false,
 ): SigningMode => {
-  // the payer signing modes do not allow sub-transactions
   const payerModesAllowed =
-    supportsPoolPayerModes && (txBody.subTransactions?.items.length ?? 0) === 0
+    supportsPoolPayerModes && !hasFieldsNotAllowedInPayerModes(txBody)
 
   const poolRegistrationCert = txBody.certificates?.items.find(
     (cert) => cert.type === CertificateType.POOL_REGISTRATION,
