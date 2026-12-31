@@ -86,6 +86,7 @@ export const enum Errors {
   TxContainsFixableErrors = 'Transaction CBOR contains fixable issues, please run "transform" command first',
   CannotTransformSignedTx = 'Transaction contains vkey witnesses, transformation would invalidate them',
   NetworkIdMismatchError = 'Provided network id differs from network id included in transaction body',
+  RewardAccountNetworkIdMismatchError = 'Provided network id differs from network id of a reward account in transaction body',
   NotEnoughOutFilesError = 'Not enough output files specified',
   TestnetProtocolMagicMissing = 'Testnet protocol magic is missing',
   InvalidVotingProcedures = 'Invalid voting procedures (might be a number out of range)',

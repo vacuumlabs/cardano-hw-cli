@@ -169,6 +169,13 @@ const makeTx = (
   }
 }
 
+const withFields = (
+  fields: Partial<InteropLib.TransactionBody>,
+): InteropLib.Transaction => {
+  const tx = InteropLib.decodeTx(Buffer.from(ordinaryTxCborHex, 'hex'))
+  return {...tx, body: {...tx.body, ...fields}}
+}
+
 const signingParameters = (
   tx: InteropLib.Transaction,
   signingMode = SigningMode.ORDINARY_TRANSACTION,
@@ -569,6 +576,52 @@ describe('Ledger: sub-transactions and required top-level guards', () => {
       {message: Errors.NetworkIdMismatchError},
     )
   })
+
+  const otherNetworkRewardAccount = Buffer.from(
+    `e1${testKeyHashHex}`,
+    'hex',
+  ) as InteropLib.RewardAccount
+  const otherNetworkInterval: InteropLib.AccountBalanceInterval = {
+    rewardAccount: otherNetworkRewardAccount,
+    type: InteropLib.AccountBalanceIntervalType.EXACT,
+    balance: BigInt(1) as InteropLib.Uint,
+  }
+  const otherNetworkItem = {
+    rewardAccount: otherNetworkRewardAccount,
+    amount: BigInt(1) as InteropLib.Uint,
+  }
+  const otherNetworkCases: {
+    testName: string
+    tx: InteropLib.Transaction
+  }[] = [
+    {
+      testName: 'a withdrawal',
+      tx: withFields({withdrawals: [otherNetworkItem]}),
+    },
+    {
+      testName: 'a direct deposit',
+      tx: withFields({directDeposits: [otherNetworkItem]}),
+    },
+    {
+      testName: 'an account balance interval',
+      tx: withFields({accountBalanceIntervals: [otherNetworkInterval]}),
+    },
+    {
+      testName: 'a starting account balance interval',
+      tx: withFields({startingAccountBalanceIntervals: [otherNetworkInterval]}),
+    },
+    {
+      testName: 'a direct deposit of a nested sub-transaction',
+      tx: makeTx((body) => ({...body, directDeposits: [otherNetworkItem]})),
+    },
+  ]
+  for (const {testName, tx} of otherNetworkCases) {
+    it(`rejects ${testName} with a reward account of another network`, () => {
+      assert.throws(() => validateWitnessing(signingParameters(tx)), {
+        message: Errors.RewardAccountNetworkIdMismatchError,
+      })
+    })
+  }
 
   it('rejects sub-transactions with the error of ledgerjs if the Ledger app does not support them', async () => {
     deviceError = unsupportedError('Sub-transactions')

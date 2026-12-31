@@ -8,6 +8,8 @@ import {
 } from './cryptoProvider'
 import {AnyTxBody, classifyPath, filterSigningFiles, PathTypes} from './util'
 
+const {getShelleyAddressNetworkId} = require('cardano-crypto.js')
+
 const _countWitnessableItemsForOrdinaryMode = (body: AnyTxBody) => {
   let numDRepItems = 0
   let numCommitteeColdItems = 0
@@ -299,6 +301,27 @@ const validateNetworkId = (
   }
 }
 
+// The device gets only the credential of a reward account and adds the network id itself.
+const validateRewardAccountNetworkIds = (
+  cliNetworkId: number,
+  body: AnyTxBody,
+): void => {
+  const items = [
+    ...(body.withdrawals ?? []),
+    ...(body.directDeposits ?? []),
+    ...(body.accountBalanceIntervals ?? []),
+    ...(body.startingAccountBalanceIntervals ?? []),
+  ]
+  if (
+    items.some(
+      ({rewardAccount}) =>
+        getShelleyAddressNetworkId(rewardAccount) !== cliNetworkId,
+    )
+  ) {
+    throw Error(Errors.RewardAccountNetworkIdMismatchError)
+  }
+}
+
 // Unrestricted mode (Ledger app v8 + expert mode) intentionally relaxes the per-mode structural
 // checks: the device shows every transaction element and trusts the expert user to review them.
 // The only invariant the Ledger app keeps is that a pool registration certificate must not be
@@ -320,11 +343,13 @@ const validateWitnessing = (
   const {hwSigningFileData} = params
 
   validateNetworkId(params.network.networkId, body.networkId)
+  validateRewardAccountNetworkIds(params.network.networkId, body)
   // the device signs the nested bodies with the top-level network id
   if ('tx' in params) {
-    params.tx.body.subTransactions?.items.forEach((subTx) =>
-      validateNetworkId(params.network.networkId, subTx.body.networkId),
-    )
+    params.tx.body.subTransactions?.items.forEach((subTx) => {
+      validateNetworkId(params.network.networkId, subTx.body.networkId)
+      validateRewardAccountNetworkIds(params.network.networkId, subTx.body)
+    })
   }
 
   switch (params.signingMode) {
