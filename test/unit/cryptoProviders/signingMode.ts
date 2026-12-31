@@ -1,6 +1,8 @@
 /* eslint-disable max-len */
 import assert from 'assert'
 import {
+  AccountBalanceInterval,
+  AccountBalanceIntervalType,
   decodeTx,
   Certificate,
   CertificateType,
@@ -129,6 +131,12 @@ const withdrawalWithRewardAccount = (header: number, hashHex: string) => ({
   ]) as RewardAccount,
   amount: 0 as Uint,
 })
+
+const thirdPartyAccountBalanceInterval: AccountBalanceInterval = {
+  rewardAccount: Buffer.from(`e0${'ab'.repeat(28)}`, 'hex') as RewardAccount,
+  type: AccountBalanceIntervalType.EXACT,
+  balance: 0 as Uint,
+}
 
 // Synthesizes a TransactionBody by taking a known-good ordinary tx body and overriding fields.
 const bodyWithOverrides = (
@@ -352,6 +360,23 @@ describe('determineSigningMode', () => {
     })
     assert.strictEqual(determineSigningMode(body, []), SigningMode.UNRESTRICTED)
   })
+
+  it('keeps the signing mode for fields with third-party accounts', () => {
+    const body: TransactionBody = {
+      ...decodeTx(Buffer.from(ordinaryTxCborHex, 'hex')).body,
+      directDeposits: [withdrawalWithRewardAccount(0xe0, 'ab'.repeat(28))],
+      accountBalanceIntervals: [thirdPartyAccountBalanceInterval],
+      startingAccountBalanceIntervals: [thirdPartyAccountBalanceInterval],
+    }
+    assert.strictEqual(
+      determineSigningMode(body, [paymentSigningFile]),
+      SigningMode.ORDINARY_TRANSACTION,
+    )
+    assert.strictEqual(
+      determineSigningMode(body, [multisigSigningFile]),
+      SigningMode.MULTISIG_TRANSACTION,
+    )
+  })
 })
 
 describe('determineSigningMode with pool payer modes', () => {
@@ -467,6 +492,24 @@ describe('determineSigningMode with pool payer modes', () => {
       ),
       SigningMode.ORDINARY_TRANSACTION,
     )
+  })
+
+  it('keeps ORDINARY_TRANSACTION for a hash-form retirement with fields that the payer mode does not allow', () => {
+    const fields: Partial<TransactionBody>[] = [
+      {directDeposits: [withdrawalWithRewardAccount(0xe0, 'ab'.repeat(28))]},
+      {accountBalanceIntervals: [thirdPartyAccountBalanceInterval]},
+      {startingAccountBalanceIntervals: [thirdPartyAccountBalanceInterval]},
+    ]
+    for (const field of fields) {
+      assert.strictEqual(
+        determineSigningMode(
+          {...bodyWithCertificates([poolRetirement]), ...field},
+          [paymentSigningFile],
+          true,
+        ),
+        SigningMode.ORDINARY_TRANSACTION,
+      )
+    }
   })
 
   it('keeps ORDINARY_TRANSACTION for a hash-form retirement with no payment signing file', () => {

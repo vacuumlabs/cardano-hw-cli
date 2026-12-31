@@ -1269,6 +1269,62 @@ export const LedgerCryptoProvider: (
         null,
     }))
 
+  const prepareDirectDeposit = (
+    directDeposit: TxTypes.DirectDeposit,
+    signingFiles: HwSigningData[],
+    signingMode: SigningMode,
+  ): LedgerTypes.DirectDeposit => ({
+    stakeCredential: prepareCredential(
+      rewardAccountToStakeCredential(directDeposit.rewardAccount),
+      signingFiles,
+      signingMode,
+      true,
+    ),
+    amount: `${directDeposit.amount}`,
+  })
+
+  const prepareAccountBalanceInterval = (
+    interval: TxTypes.AccountBalanceInterval,
+    signingFiles: HwSigningData[],
+    signingMode: SigningMode,
+  ): LedgerTypes.AccountBalanceInterval => {
+    const stakeCredential = prepareCredential(
+      rewardAccountToStakeCredential(interval.rewardAccount),
+      signingFiles,
+      signingMode,
+      true,
+    )
+    switch (interval.type) {
+      case TxTypes.AccountBalanceIntervalType.EXACT:
+        return {
+          type: LedgerTypes.AccountBalanceIntervalType.EXACT,
+          stakeCredential,
+          balance: `${interval.balance}`,
+        }
+      case TxTypes.AccountBalanceIntervalType.LOWER_BOUND:
+        return {
+          type: LedgerTypes.AccountBalanceIntervalType.LOWER_BOUND,
+          stakeCredential,
+          lowerBound: `${interval.lowerBound}`,
+        }
+      case TxTypes.AccountBalanceIntervalType.UPPER_BOUND:
+        return {
+          type: LedgerTypes.AccountBalanceIntervalType.UPPER_BOUND,
+          stakeCredential,
+          upperBound: `${interval.upperBound}`,
+        }
+      case TxTypes.AccountBalanceIntervalType.BOTH_BOUNDS:
+        return {
+          type: LedgerTypes.AccountBalanceIntervalType.BOTH_BOUNDS,
+          stakeCredential,
+          lowerBound: `${interval.lowerBound}`,
+          upperBound: `${interval.upperBound}`,
+        }
+      default:
+        throw Error(Errors.Unreachable)
+    }
+  }
+
   type BodyContext = {
     signingMode: SigningMode
     // the signing files that turn key hashes into paths
@@ -1353,6 +1409,12 @@ export const LedgerCryptoProvider: (
           signingFiles,
           signingMode,
         ),
+      directDeposits: body.directDeposits?.map((directDeposit) =>
+        prepareDirectDeposit(directDeposit, signingFiles, signingMode),
+      ),
+      accountBalanceIntervals: body.accountBalanceIntervals?.map((interval) =>
+        prepareAccountBalanceInterval(interval, signingFiles, signingMode),
+      ),
     }
   }
 
@@ -1411,6 +1473,10 @@ export const LedgerCryptoProvider: (
     const subTransactions = tx.body.subTransactions?.items.map((subTx) =>
       prepareNestedSubTransaction(subTx, changeOutputFiles, network),
     )
+    const startingAccountBalanceIntervals =
+      tx.body.startingAccountBalanceIntervals?.map((interval) =>
+        prepareAccountBalanceInterval(interval, hwSigningFileData, signingMode),
+      )
 
     const additionalWitnessRequests =
       prepareAdditionalWitnessRequests(hwSigningFileData)
@@ -1429,6 +1495,7 @@ export const LedgerCryptoProvider: (
           collateralOutput,
           totalCollateral,
           subTransactions,
+          startingAccountBalanceIntervals,
         },
         additionalWitnessPaths: additionalWitnessRequests,
         options: {

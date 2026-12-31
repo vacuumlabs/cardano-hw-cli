@@ -92,6 +92,85 @@ const transactions: {[name: string]: SubTxTestCase} = {
       ],
     },
   },
+
+  // some of the accounts are the one of stake0
+  directDepositsAndAccountBalanceIntervals: {
+    cborHex:
+      '83a700d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a030a1819a1581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1903e8181aa4581de014c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f112400581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c821a004c4b40f6581de0f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497382f61a00989680581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c821a004c4b401a00989680181ba2581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1a006acfc0581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c82011b000000012a05f200a0f6',
+    hwSigningFiles: [signingFiles.stake0],
+    network: 'TESTNET_PREPROD',
+    witnesses: {
+      byronWitnesses: [],
+      shelleyWitnesses: [
+        {
+          key: 0,
+          data: [
+            Buffer.from(
+              '66610efd336e1137c525937b76511fbcf2a0e6bcf0d340a67bcb39bc870d85e8',
+              'hex',
+            ),
+            Buffer.from(
+              'c24a2f0ab02e9179c133e6e40c83d201efc794c0e37a7f1bb08d4285f6f761e956ec2f111e6910d3e4737df22fca7d01a422a0d723b7bfe3ec41c08e2923bf06',
+              'hex',
+            ),
+          ],
+          path: signingFiles.stake0.path as BIP32Path,
+        },
+      ],
+    },
+  },
+
+  nestedSubTx_directDeposits: {
+    cborHex:
+      '83a400d90102818258203b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a178183a300d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e1001819a3581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1903e8581de0f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497300581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c1b000000012a05f200a0f6a0f6',
+    hwSigningFiles: [signingFiles.payment0],
+    network: 'TESTNET_PREPROD',
+    witnesses: {
+      byronWitnesses: [],
+      shelleyWitnesses: [
+        {
+          key: 0,
+          data: [
+            Buffer.from(
+              'cd2b047d1a803eee059769cffb3dfd0a4b9327e55bc78aa962d9bd4f720db0b2',
+              'hex',
+            ),
+            Buffer.from(
+              '376fcb986fb7dee1e521955b802ae1e82939dc9d84311fb636a5aa87f433f33cfd63e2d813c4ae6f01b5d69fdb8e4dee7dd7f7ceac4264014389e28456dfb60f',
+              'hex',
+            ),
+          ],
+          path: signingFiles.payment0.path as BIP32Path,
+        },
+      ],
+    },
+  },
+
+  nestedSubTx_accountBalanceIntervals: {
+    cborHex:
+      '83a600d90102818258203b40265111d8bb3c3c608d95b3a0bf83461ace32d79336579a1939b3aad1c0b700018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e10002182a178183a300d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e100181aa4581de014c16d7f43243bd81478e68b9db53a8528fd4fb1078d58d54a7f112400581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c821a004c4b40f6581de0f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497382f61a00989680581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c821a004c4b401a00989680a0f6181aa1581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c8201f6181ba1581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1a006acfc0a0f6',
+    hwSigningFiles: [signingFiles.payment0],
+    network: 'TESTNET_PREPROD',
+    witnesses: {
+      byronWitnesses: [],
+      shelleyWitnesses: [
+        {
+          key: 0,
+          data: [
+            Buffer.from(
+              'cd2b047d1a803eee059769cffb3dfd0a4b9327e55bc78aa962d9bd4f720db0b2',
+              'hex',
+            ),
+            Buffer.from(
+              '12d7d4865abf8de7e949a987420d6f4a4eaf0a8a6fc1f368a8653cdd4458976404a1dfe4ec65fdf265f8b4b1e735d02e0ab35ce1126812044f85227331884d09',
+              'hex',
+            ),
+          ],
+          path: signingFiles.payment0.path as BIP32Path,
+        },
+      ],
+    },
+  },
 }
 
 const subTransactions: {[name: string]: SubTxTestCase} = {
@@ -210,6 +289,47 @@ const subTransactions: {[name: string]: SubTxTestCase} = {
             ),
           ],
           path: signingFiles.payment0.path as BIP32Path,
+        },
+      ],
+    },
+  },
+
+  // direct deposits to the account of stake0, a third-party account and a script account
+  subTxAlone_directDeposits: {
+    cborHex:
+      '83a300d9010281825820b84a0f15c218b0ec4cbdc0537a85d121620f1fd5a1ab69ad8cf80b6a2f54ac2500018182581d60b8d52f1454659780800370a190884c38b8583c46a92d8b0f9857bd101a05f5e1001819a3581de01d227aefa4b773149170885aadba30aab3127cc611ddbc4999def61c1903e8581de0f61c42cbf7c8c53af3f520508212ad3e72f674f957fe23ff0acb497300581df064640ec9c01e445fb8ba49897c42bdd7e86729f1bf2551e42765e73c1b000000012a05f200a0f6',
+    hwSigningFiles: [signingFiles.payment0, signingFiles.stake0],
+    network: 'TESTNET_PREPROD',
+    witnesses: {
+      byronWitnesses: [],
+      shelleyWitnesses: [
+        {
+          key: 0,
+          data: [
+            Buffer.from(
+              'cd2b047d1a803eee059769cffb3dfd0a4b9327e55bc78aa962d9bd4f720db0b2',
+              'hex',
+            ),
+            Buffer.from(
+              '25c437962aeecad8f7a28d6247011aa586f906839668eb1a075dc0714345e73cbf60d94fb5bf971c99ec9a8fe3f917f6fbaf6da5e5030962c53530845155ed07',
+              'hex',
+            ),
+          ],
+          path: signingFiles.payment0.path as BIP32Path,
+        },
+        {
+          key: 0,
+          data: [
+            Buffer.from(
+              '66610efd336e1137c525937b76511fbcf2a0e6bcf0d340a67bcb39bc870d85e8',
+              'hex',
+            ),
+            Buffer.from(
+              'd923d1dc55c090ec4eddd07838ff450e62322e4659df0ab68ff9540f032cd963372ea0ac3b9717d9d0fd655268f4c3954e9fa3e8154df56c8b373b906bd5f003',
+              'hex',
+            ),
+          ],
+          path: signingFiles.stake0.path as BIP32Path,
         },
       ],
     },
